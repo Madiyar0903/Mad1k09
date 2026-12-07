@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,17 +13,56 @@
   <div id="msg"></div>
 
   <script>
-    // name, orbit radius, planet size, color, orbit duration (ms)
     const planets = [
-      { n: 'Меркурий', r: 1.6, s: 0.10, c: '#a8a39a', t: 6000 },
-      { n: 'Венера',   r: 2.4, s: 0.18, c: '#e0b47a', t: 9000 },
-      { n: 'Земля',   r: 3.3, s: 0.20, c: '#3b7bd8', t: 12000, moon: true },
-      { n: 'Марс',    r: 4.2, s: 0.14, c: '#c4553a', t: 16000 },
-      { n: 'Юпитер', r: 5.7, s: 0.55, c: '#d1a77a', t: 24000 },
-      { n: 'Сатурн',  r: 7.3, s: 0.46, c: '#e3cf94', t: 30000, ring: true },
-      { n: 'Уран',  r: 8.7, s: 0.30, c: '#8fd8d8', t: 38000 },
-      { n: 'Нептун', r: 9.8, s: 0.29, c: '#4a63d9', t: 46000 }
+      { n: 'Меркурий', r: 1.6, s: 0.10, c: '#a8a39a', t: 6000,
+        type: 'Планета земной группы',
+        rows: [['Диаметр', '4 879 км'], ['От Солнца', '57,9 млн км'], ['Год', '88 земных суток'],
+               ['Сутки', '≈ 59 земных суток'], ['Температура', 'от −180 до +430 °C'], ['Спутники', 'нет']],
+        fact: 'Самая маленькая планета и самая быстрая: облетает Солнце всего за 88 суток. Атмосферы почти нет, поэтому днём очень жарко, а ночью очень холодно.' },
+      { n: 'Венера', r: 2.4, s: 0.18, c: '#e0b47a', t: 9000,
+        type: 'Планета земной группы',
+        rows: [['Диаметр', '12 104 км'], ['От Солнца', '108,2 млн км'], ['Год', '225 земных суток'],
+               ['Сутки', '243 земных суток'], ['Температура', '≈ +465 °C'], ['Спутники', 'нет']],
+        fact: 'Самая горячая планета из-за плотной атмосферы. Вращается в обратную сторону, поэтому Солнце там встаёт на западе.' },
+      { n: 'Земля', r: 3.3, s: 0.20, c: '#3b7bd8', t: 12000, moon: true,
+        type: 'Планета земной группы',
+        rows: [['Диаметр', '12 742 км'], ['От Солнца', '149,6 млн км'], ['Год', '365,25 суток'],
+               ['Сутки', '24 часа'], ['Температура', 'в среднем +15 °C'], ['Спутники', '1 (Луна)']],
+        fact: 'Единственная известная планета, на которой есть жизнь. Около 71% поверхности покрыто водой.' },
+      { n: 'Марс', r: 4.2, s: 0.14, c: '#c4553a', t: 16000,
+        type: 'Планета земной группы',
+        rows: [['Диаметр', '6 779 км'], ['От Солнца', '227,9 млн км'], ['Год', '687 земных суток'],
+               ['Сутки', '24 ч 37 мин'], ['Температура', 'от −125 до +20 °C'], ['Спутники', '2 (Фобос, Деймос)']],
+        fact: 'На Марсе находится гора Олимп высотой около 22 км, это самый высокий вулкан в Солнечной системе. Красный цвет планете даёт оксид железа.' },
+      { n: 'Юпитер', r: 5.7, s: 0.55, c: '#d1a77a', t: 24000,
+        type: 'Газовый гигант',
+        rows: [['Диаметр', '139 820 км'], ['От Солнца', '778,5 млн км'], ['Год', '≈ 11,9 земных лет'],
+               ['Сутки', '≈ 9 ч 56 мин'], ['Температура', '≈ −110 °C (облака)'], ['Спутники', 'более 90']],
+        fact: 'Самая большая планета: тяжелее всех остальных планет вместе взятых. Большое красное пятно — штормовой вихрь больше Земли, его наблюдают больше 150 лет.' },
+      { n: 'Сатурн', r: 7.3, s: 0.46, c: '#e3cf94', t: 30000, ring: true,
+        type: 'Газовый гигант',
+        rows: [['Диаметр', '116 460 км'], ['От Солнца', '1,43 млрд км'], ['Год', '≈ 29,5 земных лет'],
+               ['Сутки', '≈ 10 ч 33 мин'], ['Температура', '≈ −140 °C'], ['Спутники', 'более 140']],
+        fact: 'Знаменит кольцами из льда и камней. Плотность Сатурна меньше плотности воды: в огромном океане он бы плавал.' },
+      { n: 'Уран', r: 8.7, s: 0.30, c: '#8fd8d8', t: 38000,
+        type: 'Ледяной гигант',
+        rows: [['Диаметр', '50 724 км'], ['От Солнца', '2,87 млрд км'], ['Год', '≈ 84 земных года'],
+               ['Сутки', '≈ 17 ч 14 мин'], ['Температура', 'до −224 °C'], ['Спутники', '28']],
+        fact: 'Ось вращения наклонена почти на 98°, поэтому планета как будто катится по орбите на боку. Одна из самых холодных планет.' },
+      { n: 'Нептун', r: 9.8, s: 0.29, c: '#4a63d9', t: 46000,
+        type: 'Ледяной гигант',
+        rows: [['Диаметр', '49 244 км'], ['От Солнца', '4,5 млрд км'], ['Год', '≈ 165 земных лет'],
+               ['Сутки', '≈ 16 часов'], ['Температура', '≈ −214 °C'], ['Спутники', '16']],
+        fact: 'Самая далёкая планета. На ней дуют самые быстрые ветры в системе, до 2000 км/ч. Нептун открыли в 1846 году сначала расчётами, а потом в телескоп.' }
     ];
+
+    const sunInfo = {
+      n: 'Солнце', c: '#ffcc33',
+      type: 'Звезда, жёлтый карлик',
+      rows: [['Диаметр', '1 392 000 км'], ['Поверхность', '≈ 5 500 °C'], ['Ядро', '≈ 15 млн °C'],
+             ['Возраст', '≈ 4,6 млрд лет'], ['Масса', '99,86% системы'], ['Свет до Земли', '≈ 8 мин 20 с']],
+      fact: 'В Солнце поместилось бы больше миллиона Земель. Оно даёт свет и тепло всей системе.'
+    };
 
     const msg = document.getElementById('msg');
     function showMessage(text) {
@@ -39,7 +78,6 @@
       return e;
     }
 
-    // Text drawn on a canvas: no external font files, Russian letters work
     function makeLabel(text, w, h, color) {
       const c = document.createElement('canvas');
       c.width = 1024;
@@ -62,44 +100,180 @@
       return mesh;
     }
 
-    // Label that always faces the viewer
     function label(text, y, parent, w) {
       const e = el('a-entity', { position: '0 ' + y + ' 0', 'look-at': '[camera]' }, parent);
       e.setObject3D('mesh', makeLabel(text, w || 1.1, 0.28));
     }
 
-    // The whole scene is built here, after A-Frame has loaded
-    function init() {
-      const scene = el('a-scene', { background: 'color: #02030a' });
+    const PW = 1024, PH = 1152;
+    let panelEl = null, panelCtx = null, panelTex = null;
+    let selected = null;
 
-      // Light
+    function wrapText(ctx, text, maxW) {
+      const words = text.split(' ');
+      const lines = [];
+      let line = '';
+      words.forEach(w => {
+        const test = line ? line + ' ' + w : w;
+        if (ctx.measureText(test).width > maxW && line) {
+          lines.push(line);
+          line = w;
+        } else {
+          line = test;
+        }
+      });
+      if (line) lines.push(line);
+      return lines;
+    }
+
+    function drawPanel(d) {
+      const ctx = panelCtx;
+      ctx.clearRect(0, 0, PW, PH);
+
+      ctx.fillStyle = 'rgba(8, 12, 30, 0.93)';
+      ctx.fillRect(0, 0, PW, PH);
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = d.c;
+      ctx.strokeRect(5, 5, PW - 10, PH - 10);
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      ctx.fillStyle = d.c;
+      ctx.font = 'bold 90px Arial, sans-serif';
+      ctx.fillText(d.n, 50, 130);
+      ctx.fillStyle = '#9aa7c7';
+      ctx.font = '40px Arial, sans-serif';
+      ctx.fillText(d.type, 50, 190);
+
+      ctx.fillStyle = '#2a3354';
+      ctx.fillRect(50, 215, PW - 100, 3);
+
+      let y = 285;
+      d.rows.forEach(row => {
+        ctx.fillStyle = '#8fa0c8';
+        ctx.font = '38px Arial, sans-serif';
+        ctx.fillText(row[0], 50, y);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 40px Arial, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(row[1], PW - 50, y);
+        ctx.textAlign = 'left';
+        y += 68;
+      });
+
+      ctx.fillStyle = '#2a3354';
+      ctx.fillRect(50, y - 35, PW - 100, 3);
+
+      y += 25;
+      ctx.fillStyle = '#ffd36a';
+      ctx.font = 'bold 38px Arial, sans-serif';
+      ctx.fillText('Интересно:', 50, y);
+      y += 55;
+      ctx.fillStyle = '#e8ecf8';
+      ctx.font = '37px Arial, sans-serif';
+      wrapText(ctx, d.fact, PW - 100).forEach(line => {
+        ctx.fillText(line, 50, y);
+        y += 50;
+      });
+
+      ctx.fillStyle = '#6b7799';
+      ctx.font = '30px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Нажмите на панель, чтобы закрыть', PW / 2, PH - 30);
+
+      panelTex.needsUpdate = true;
+    }
+
+    function releaseSelection() {
+      if (!selected) return;
+      selected.target.setAttribute('scale', '1 1 1');
+      if (selected.pivot) selected.pivot.emit('resume-orbit');
+      selected = null;
+    }
+
+    function closeInfo() {
+      releaseSelection();
+      panelEl.setAttribute('visible', false);
+      panelEl.classList.remove('clickable');
+    }
+
+    function openInfo(data, target, pivot) {
+      releaseSelection();
+      selected = { data: data, target: target, pivot: pivot };
+      target.setAttribute('scale', '1.3 1.3 1.3');
+      if (pivot) pivot.emit('pause-orbit');
+      drawPanel(data);
+      panelEl.setAttribute('visible', true);
+      panelEl.classList.add('clickable');
+    }
+
+    function bindInteraction(trigger, target, data, pivot) {
+      trigger.addEventListener('mouseenter', () => {
+        if (!selected || selected.target !== target) target.setAttribute('scale', '1.15 1.15 1.15');
+      });
+      trigger.addEventListener('mouseleave', () => {
+        if (!selected || selected.target !== target) target.setAttribute('scale', '1 1 1');
+      });
+      trigger.addEventListener('click', () => {
+        if (selected && selected.target === target) closeInfo();
+        else openInfo(data, target, pivot);
+      });
+    }
+
+    function init() {
+      const scene = el('a-scene', {
+        background: 'color: #02030a',
+        cursor: 'rayOrigin: mouse',
+        raycaster: 'objects: .clickable'
+      });
+
       el('a-entity', { light: 'type: ambient; color: #556; intensity: 0.9' }, scene);
       el('a-entity', {
         position: '0 1.5 -11',
         light: 'type: point; color: #fff2cc; intensity: 2.2; distance: 80; decay: 1'
       }, scene);
 
-      // Titles
       const t1 = el('a-entity', { position: '0 2.7 -3' }, scene);
       t1.setObject3D('mesh', makeLabel('Солнечная система', 3, 0.6, '#ffffff'));
       const t2 = el('a-entity', { position: '0 2.25 -3' }, scene);
-      t2.setObject3D('mesh', makeLabel('Ходите вокруг и смотрите ближе', 3.4, 0.3, '#9aa7c7'));
+      t2.setObject3D('mesh', makeLabel('Нажмите на планету, чтобы узнать о ней', 3.6, 0.3, '#9aa7c7'));
 
-      // Camera
       const rig = el('a-entity', { position: '0 0 0' }, scene);
       el('a-camera', { position: '0 1.6 0' }, rig);
 
-      // Solar system
+      el('a-entity', { 'laser-controls': 'hand: left', raycaster: 'objects: .clickable' }, scene);
+      el('a-entity', { 'laser-controls': 'hand: right', raycaster: 'objects: .clickable' }, scene);
+
+      const c = document.createElement('canvas');
+      c.width = PW;
+      c.height = PH;
+      panelCtx = c.getContext('2d');
+      panelTex = new THREE.CanvasTexture(c);
+      panelEl = el('a-entity', {
+        position: '-2.4 1.45 -3.2',
+        'look-at': '[camera]',
+        visible: 'false'
+      }, scene);
+      panelEl.setObject3D('mesh', new THREE.Mesh(
+        new THREE.PlaneGeometry(1.8, 1.8 * PH / PW),
+        new THREE.MeshBasicMaterial({ map: panelTex, transparent: true, side: THREE.DoubleSide })
+      ));
+      panelEl.addEventListener('click', closeInfo);
+
       const system = el('a-entity', { position: '0 1.5 -11' }, scene);
-      const sun = el('a-sphere', { radius: 0.9, material: 'shader: flat; color: #ffcc33' }, system);
+      const sun = el('a-sphere', {
+        radius: 0.9, class: 'clickable', material: 'shader: flat; color: #ffcc33'
+      }, system);
       label('Солнце', 1.3, sun, 1.6);
+      bindInteraction(sun, sun, sunInfo, null);
 
       planets.forEach(p => {
         const pivot = el('a-entity', {
-          animation: 'property: rotation; to: 0 360 0; dur: ' + p.t + '; easing: linear; loop: true'
+          animation: 'property: rotation; to: 0 360 0; dur: ' + p.t +
+                     '; easing: linear; loop: true; pauseEvents: pause-orbit; resumeEvents: resume-orbit'
         }, system);
 
-        // Orbit line
         el('a-ring', {
           'radius-inner': p.r - 0.01, 'radius-outer': p.r + 0.01,
           rotation: '-90 0 0',
@@ -114,6 +288,13 @@
           'property: rotation; to: 0 360 0; dur: 8000; easing: linear; loop: true');
 
         label(p.n, p.s + 0.3, planet);
+
+        const hit = el('a-sphere', {
+          radius: Math.max(p.s * 1.6, 0.28),
+          class: 'clickable',
+          material: 'opacity: 0; transparent: true; depthWrite: false'
+        }, planet);
+        bindInteraction(hit, planet, p, pivot);
 
         if (p.ring) {
           el('a-ring', {
@@ -131,7 +312,6 @@
         }
       });
 
-      // Stars
       for (let i = 0; i < 250; i++) {
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
@@ -146,7 +326,6 @@
       document.body.appendChild(scene);
     }
 
-    // Load A-Frame, trying several sources in turn
     const sources = [
       'https://cdn.jsdelivr.net/npm/aframe@1.5.0/dist/aframe.min.js',
       'https://unpkg.com/aframe@1.5.0/dist/aframe.min.js',
@@ -155,7 +334,7 @@
     ];
     function loadAFrame(i) {
       if (i >= sources.length) {
-        showMessage('Could not load A-Frame. Check the internet connection.');
+        showMessage('Не удалось загрузить A-Frame. Проверьте подключение к интернету.');
         return;
       }
       const s = document.createElement('script');
