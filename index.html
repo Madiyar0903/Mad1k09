@@ -7,49 +7,60 @@
   <style>
     html, body { margin: 0; background: #02030a; color: #fff; font: 16px sans-serif; }
     #msg { position: fixed; left: 0; right: 0; top: 0; padding: 12px; z-index: 9999; background: #5a1010; display: none; }
+    #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #02030a; z-index: 9998; font-size: 22px; letter-spacing: 1px; transition: opacity .6s; }
+    #hint { position: fixed; left: 12px; bottom: 12px; z-index: 10; font-size: 13px; color: #8f9bbd; background: rgba(5,8,20,.6); padding: 8px 12px; border-radius: 8px; line-height: 1.5; pointer-events: none; }
   </style>
 </head>
 <body>
   <div id="msg"></div>
+  <div id="loading">Загрузка космоса…</div>
+  <div id="hint">WASD — ходьба · мышь — осмотр · клик по планете — информация<br>0–8 — перелёт к планете · H — домой · M — звук · Q — викторина · +/− — время · R — расстояния</div>
 
   <script>
+    const TAU = Math.PI * 2;
+    const TIME_STEPS = [0, 0.25, 0.5, 1, 2, 4, 8, 16];
+    const state = { timeIdx: 3, timeScale: 1, real: false, mix: 0, music: true };
+
     const planets = [
-      { n: 'Меркурий', r: 1.6, s: 0.10, c: '#a8a39a', t: 6000,
+      { n: 'Меркурий', kind: 'mercury', r: 1.6, s: 0.10, c: '#a8a39a', t: 6000, a0: 30, tilt: 0, spin: 20000, au: 0.39,
         type: 'Планета земной группы',
         rows: [['Диаметр', '4 879 км'], ['От Солнца', '57,9 млн км'], ['Год', '88 земных суток'],
                ['Сутки', '≈ 59 земных суток'], ['Температура', 'от −180 до +430 °C'], ['Спутники', 'нет']],
         fact: 'Самая маленькая планета и самая быстрая: облетает Солнце всего за 88 суток. Атмосферы почти нет, поэтому днём очень жарко, а ночью очень холодно.' },
-      { n: 'Венера', r: 2.4, s: 0.18, c: '#e0b47a', t: 9000,
+      { n: 'Венера', kind: 'venus', r: 2.4, s: 0.18, c: '#e0b47a', t: 9000, a0: 130, tilt: 3, spin: -30000, au: 0.72,
         type: 'Планета земной группы',
         rows: [['Диаметр', '12 104 км'], ['От Солнца', '108,2 млн км'], ['Год', '225 земных суток'],
                ['Сутки', '243 земных суток'], ['Температура', '≈ +465 °C'], ['Спутники', 'нет']],
         fact: 'Самая горячая планета из-за плотной атмосферы. Вращается в обратную сторону, поэтому Солнце там встаёт на западе.' },
-      { n: 'Земля', r: 3.3, s: 0.20, c: '#3b7bd8', t: 12000, moon: true,
+      { n: 'Земля', kind: 'earth', r: 3.3, s: 0.20, c: '#3b7bd8', t: 12000, a0: 250, tilt: 23, spin: 6000, au: 1,
+        moons: [{ r: 0.42, s: 0.055, t: 3000, c: 0xdddddd, a0: 0 }],
         type: 'Планета земной группы',
         rows: [['Диаметр', '12 742 км'], ['От Солнца', '149,6 млн км'], ['Год', '365,25 суток'],
                ['Сутки', '24 часа'], ['Температура', 'в среднем +15 °C'], ['Спутники', '1 (Луна)']],
         fact: 'Единственная известная планета, на которой есть жизнь. Около 71% поверхности покрыто водой.' },
-      { n: 'Марс', r: 4.2, s: 0.14, c: '#c4553a', t: 16000,
+      { n: 'Марс', kind: 'mars', r: 4.2, s: 0.14, c: '#c4553a', t: 16000, a0: 320, tilt: 25, spin: 6300, au: 1.52,
         type: 'Планета земной группы',
         rows: [['Диаметр', '6 779 км'], ['От Солнца', '227,9 млн км'], ['Год', '687 земных суток'],
                ['Сутки', '24 ч 37 мин'], ['Температура', 'от −125 до +20 °C'], ['Спутники', '2 (Фобос, Деймос)']],
         fact: 'На Марсе находится гора Олимп высотой около 22 км, это самый высокий вулкан в Солнечной системе. Красный цвет планете даёт оксид железа.' },
-      { n: 'Юпитер', r: 5.7, s: 0.55, c: '#d1a77a', t: 24000,
+      { n: 'Юпитер', kind: 'jupiter', r: 5.7, s: 0.55, c: '#d1a77a', t: 24000, a0: 70, tilt: 3, spin: 3000, au: 5.2,
+        moons: [{ r: 0.95, s: 0.05, t: 2500, c: 0xe6d27a, a0: 0 }, { r: 1.15, s: 0.045, t: 4000, c: 0xd9cdb8, a0: 90 },
+                { r: 1.4, s: 0.07, t: 6500, c: 0xa89d90, a0: 200 }, { r: 1.7, s: 0.065, t: 10000, c: 0x7a7168, a0: 300 }],
         type: 'Газовый гигант',
         rows: [['Диаметр', '139 820 км'], ['От Солнца', '778,5 млн км'], ['Год', '≈ 11,9 земных лет'],
                ['Сутки', '≈ 9 ч 56 мин'], ['Температура', '≈ −110 °C (облака)'], ['Спутники', 'более 90']],
         fact: 'Самая большая планета: тяжелее всех остальных планет вместе взятых. Большое красное пятно — штормовой вихрь больше Земли, его наблюдают больше 150 лет.' },
-      { n: 'Сатурн', r: 7.3, s: 0.46, c: '#e3cf94', t: 30000, ring: true,
+      { n: 'Сатурн', kind: 'saturn', r: 7.3, s: 0.46, c: '#e3cf94', t: 30000, a0: 200, tilt: 27, spin: 3400, au: 9.58, ring: true,
         type: 'Газовый гигант',
         rows: [['Диаметр', '116 460 км'], ['От Солнца', '1,43 млрд км'], ['Год', '≈ 29,5 земных лет'],
                ['Сутки', '≈ 10 ч 33 мин'], ['Температура', '≈ −140 °C'], ['Спутники', 'более 140']],
         fact: 'Знаменит кольцами из льда и камней. Плотность Сатурна меньше плотности воды: в огромном океане он бы плавал.' },
-      { n: 'Уран', r: 8.7, s: 0.30, c: '#8fd8d8', t: 38000,
+      { n: 'Уран', kind: 'uranus', r: 8.7, s: 0.30, c: '#8fd8d8', t: 38000, a0: 290, tilt: 98, spin: 5000, au: 19.2,
         type: 'Ледяной гигант',
         rows: [['Диаметр', '50 724 км'], ['От Солнца', '2,87 млрд км'], ['Год', '≈ 84 земных года'],
                ['Сутки', '≈ 17 ч 14 мин'], ['Температура', 'до −224 °C'], ['Спутники', '28']],
         fact: 'Ось вращения наклонена почти на 98°, поэтому планета как будто катится по орбите на боку. Одна из самых холодных планет.' },
-      { n: 'Нептун', r: 9.8, s: 0.29, c: '#4a63d9', t: 46000,
+      { n: 'Нептун', kind: 'neptune', r: 9.8, s: 0.29, c: '#4a63d9', t: 46000, a0: 160, tilt: 28, spin: 4000, au: 30.1,
         type: 'Ледяной гигант',
         rows: [['Диаметр', '49 244 км'], ['От Солнца', '4,5 млрд км'], ['Год', '≈ 165 земных лет'],
                ['Сутки', '≈ 16 часов'], ['Температура', '≈ −214 °C'], ['Спутники', '16']],
@@ -63,6 +74,19 @@
              ['Возраст', '≈ 4,6 млрд лет'], ['Масса', '99,86% системы'], ['Свет до Земли', '≈ 8 мин 20 с']],
       fact: 'В Солнце поместилось бы больше миллиона Земель. Оно даёт свет и тепло всей системе.'
     };
+
+    const QUESTIONS = [
+      { q: 'Какая планета самая большая?', a: ['Юпитер', 'Сатурн', 'Нептун', 'Земля'], c: 0 },
+      { q: 'Какая планета ближе всего к Солнцу?', a: ['Венера', 'Меркурий', 'Марс', 'Земля'], c: 1 },
+      { q: 'Какую планету называют красной?', a: ['Юпитер', 'Венера', 'Марс', 'Уран'], c: 2 },
+      { q: 'Сколько планет в Солнечной системе?', a: ['7', '8', '9', '10'], c: 1 },
+      { q: 'Какая планета вращается как будто лёжа на боку?', a: ['Уран', 'Марс', 'Меркурий', 'Земля'], c: 0 },
+      { q: 'У какой планеты самые заметные кольца?', a: ['Марс', 'Венера', 'Сатурн', 'Меркурий'], c: 2 },
+      { q: 'Какая планета самая горячая?', a: ['Меркурий', 'Венера', 'Юпитер', 'Марс'], c: 1 },
+      { q: 'Где находится самый высокий вулкан системы, гора Олимп?', a: ['На Земле', 'На Венере', 'На Марсе', 'На Луне'], c: 2 },
+      { q: 'Сколько примерно идёт свет от Солнца до Земли?', a: ['8 секунд', '8 минут', '8 часов', '8 суток'], c: 1 },
+      { q: 'Какая планета самая далёкая от Солнца?', a: ['Уран', 'Сатурн', 'Нептун', 'Юпитер'], c: 2 }
+    ];
 
     const msg = document.getElementById('msg');
     function showMessage(text) {
@@ -78,10 +102,305 @@
       return e;
     }
 
-    function makeLabel(text, w, h, color) {
+    function rng(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function hash3(x, y, z) {
+      let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177);
+      h = Math.imul(h ^ (h >>> 13), 1103515245);
+      h ^= h >>> 16;
+      return (h >>> 0) / 4294967295;
+    }
+
+    function noise3(x, y, z) {
+      const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+      const xf = x - xi, yf = y - yi, zf = z - zi;
+      const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+      const a = hash3(xi, yi, zi), b = hash3(xi + 1, yi, zi);
+      const c = hash3(xi, yi + 1, zi), d = hash3(xi + 1, yi + 1, zi);
+      const e = hash3(xi, yi, zi + 1), f = hash3(xi + 1, yi, zi + 1);
+      const g = hash3(xi, yi + 1, zi + 1), h = hash3(xi + 1, yi + 1, zi + 1);
+      const x1 = a + (b - a) * u, x2 = c + (d - c) * u, x3 = e + (f - e) * u, x4 = g + (h - g) * u;
+      const y1 = x1 + (x2 - x1) * v, y2 = x3 + (x4 - x3) * v;
+      return y1 + (y2 - y1) * w;
+    }
+
+    function fbm(x, y, z, oct) {
+      let amp = 0.5, sum = 0, f = 1, norm = 0;
+      for (let i = 0; i < oct; i++) {
+        sum += amp * noise3(x * f, y * f, z * f);
+        norm += amp;
+        f *= 2;
+        amp *= 0.5;
+      }
+      return sum / norm;
+    }
+
+    function smooth(a, b, x) {
+      const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function ramp(stops, t) {
+      t = Math.max(0, Math.min(1, t));
+      for (let i = 1; i < stops.length; i++) {
+        if (t <= stops[i][0]) {
+          const a = stops[i - 1], b = stops[i];
+          const f = (t - a[0]) / ((b[0] - a[0]) || 1);
+          return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f];
+        }
+      }
+      const l = stops[stops.length - 1];
+      return [l[1], l[2], l[3]];
+    }
+
+    function makeCanvas(w, h) {
       const c = document.createElement('canvas');
-      c.width = 1024;
-      c.height = Math.round(1024 * h / w);
+      c.width = w;
+      c.height = h;
+      return c;
+    }
+
+    function mkTex(canvas) {
+      const t = new THREE.CanvasTexture(canvas);
+      if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+      else if (THREE.sRGBEncoding) t.encoding = THREE.sRGBEncoding;
+      t.anisotropy = 4;
+      return t;
+    }
+
+    function paintSphere(w, h, fn) {
+      const c = makeCanvas(w, h);
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(w, h);
+      const d = img.data;
+      for (let j = 0; j < h; j++) {
+        const lat = (0.5 - (j + 0.5) / h) * Math.PI;
+        const py = Math.sin(lat), cl = Math.cos(lat);
+        for (let i = 0; i < w; i++) {
+          const lon = ((i + 0.5) / w) * TAU;
+          const col = fn(cl * Math.cos(lon), py, cl * Math.sin(lon), lat, lon);
+          const k = (j * w + i) * 4;
+          d[k] = col[0];
+          d[k + 1] = col[1];
+          d[k + 2] = col[2];
+          d[k + 3] = col.length > 3 ? col[3] : 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      return c;
+    }
+
+    function addCraters(c, n, seed) {
+      const ctx = c.getContext('2d');
+      const rnd = rng(seed);
+      for (let i = 0; i < n; i++) {
+        const x = rnd() * c.width, y = (0.12 + 0.76 * rnd()) * c.height;
+        const r = 3 + rnd() * rnd() * 24;
+        [-c.width, 0, c.width].forEach(off => {
+          const g = ctx.createRadialGradient(x + off, y, r * 0.2, x + off, y, r);
+          g.addColorStop(0, 'rgba(0,0,0,0.28)');
+          g.addColorStop(0.8, 'rgba(0,0,0,0.12)');
+          g.addColorStop(0.92, 'rgba(255,255,255,0.22)');
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(x + off, y, r, 0, TAU);
+          ctx.fill();
+        });
+      }
+    }
+
+    function addSpot(c, u, v, rx, ry, rgb, alpha) {
+      const ctx = c.getContext('2d');
+      ctx.save();
+      ctx.translate(u * c.width, v * c.height);
+      ctx.scale(rx / ry, 1);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, ry);
+      g.addColorStop(0, 'rgba(' + rgb + ',' + alpha + ')');
+      g.addColorStop(0.7, 'rgba(' + rgb + ',' + alpha * 0.6 + ')');
+      g.addColorStop(1, 'rgba(' + rgb + ',0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, ry, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function paintBands(seed, freq, stops, warp, detail) {
+      return paintSphere(512, 256, (x, y, z, lat) => {
+        const turb = fbm(x * 2.5 + seed, y * 6 + seed, z * 2.5 + seed, 4) - 0.5;
+        const fine = fbm(x * 9 + seed, y * 22 + seed, z * 9 + seed, 3) - 0.5;
+        return ramp(stops, 0.5 + 0.5 * Math.sin(lat * freq + turb * warp) + fine * detail);
+      });
+    }
+
+    function paintRock(seed, stops, craters, w, h) {
+      const c = paintSphere(w || 512, h || 256, (x, y, z) =>
+        ramp(stops, fbm(x * 3 + seed, y * 3 + seed, z * 3 + seed, 5) * 1.5 - 0.25));
+      addCraters(c, craters, seed);
+      return c;
+    }
+
+    function paintRing(inner) {
+      const S = 512;
+      const c = makeCanvas(S, S);
+      const ctx = c.getContext('2d');
+      const img = ctx.createImageData(S, S);
+      const d = img.data;
+      for (let j = 0; j < S; j++) {
+        for (let i = 0; i < S; i++) {
+          const dx = (i + 0.5) / S * 2 - 1, dy = (j + 0.5) / S * 2 - 1;
+          const r = Math.sqrt(dx * dx + dy * dy);
+          const k = (j * S + i) * 4;
+          if (r > 1 || r < inner) continue;
+          const t = (r - inner) / (1 - inner);
+          const band = noise3(t * 70, 1.7, 3.1) * 0.6 + noise3(t * 190, 5.2, 8.8) * 0.4;
+          let a = 0.35 + 0.6 * band;
+          if (t > 0.5 && t < 0.58) a *= 0.08;
+          if (t < 0.12) a *= 0.5;
+          if (t > 0.9) a *= Math.max(0, 1 - (t - 0.9) * 8);
+          const shade = 0.75 + 0.25 * band;
+          d[k] = 225 * shade;
+          d[k + 1] = 205 * shade;
+          d[k + 2] = 165 * shade;
+          d[k + 3] = Math.max(0, Math.min(1, a)) * 255;
+        }
+      }
+      ctx.putImageData(img, 0, 0);
+      return c;
+    }
+
+    function paintSky() {
+      const small = paintSphere(512, 256, (x, y, z, lat, lon) => {
+        const n = fbm(x * 1.4 + 9, y * 1.4 + 9, z * 1.4 + 9, 4);
+        const band = Math.exp(-Math.pow((lat + 0.55 * Math.sin(lon + 0.6)) * 2.6, 2));
+        const dust = fbm(x * 4 + 3, y * 4 + 3, z * 4 + 3, 4);
+        const neb = Math.pow(Math.max(0, n - 0.38) * 2.2, 2);
+        return [Math.min(255, 3 + neb * 42 + band * dust * 60),
+                Math.min(255, 4 + neb * 18 + band * dust * 55),
+                Math.min(255, 10 + neb * 66 + band * dust * 80)];
+      });
+      const w = 2048, h = 1024;
+      const c = makeCanvas(w, h);
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(small, 0, 0, w, h);
+      const rr = rng(99);
+      for (let i = 0; i < 3500; i++) {
+        const b = 80 + rr() * 175, tint = rr();
+        ctx.fillStyle = tint < 0.15 ? 'rgb(' + b + ',' + b * 0.8 + ',' + b * 0.6 + ')'
+          : tint < 0.3 ? 'rgb(' + b * 0.7 + ',' + b * 0.85 + ',' + b + ')'
+          : 'rgb(' + b + ',' + b + ',' + b + ')';
+        ctx.fillRect(rr() * w, rr() * h, rr() < 0.12 ? 2 : 1, rr() < 0.12 ? 2 : 1);
+      }
+      for (let i = 0; i < 90; i++) {
+        const x = rr() * w, y = (0.1 + 0.8 * rr()) * h, r = 3 + rr() * 5;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(255,255,255,0.95)');
+        g.addColorStop(0.3, 'rgba(200,220,255,0.35)');
+        g.addColorStop(1, 'rgba(200,220,255,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      return c;
+    }
+
+    function paintGlow() {
+      const c = makeCanvas(256, 256);
+      const x = c.getContext('2d');
+      const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+      g.addColorStop(0, 'rgba(255,235,170,1)');
+      g.addColorStop(0.2, 'rgba(255,175,70,0.55)');
+      g.addColorStop(0.5, 'rgba(255,110,20,0.15)');
+      g.addColorStop(1, 'rgba(255,80,0,0)');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 256, 256);
+      return c;
+    }
+
+    function buildTextures() {
+      const C = {};
+      const gray = [[0, 95, 90, 85], [0.5, 150, 144, 136], [1, 205, 198, 188]];
+      C.mercury = paintRock(3, [[0, 85, 80, 76], [0.5, 140, 133, 125], [1, 190, 182, 172]], 90);
+      C.moon = paintRock(5, gray, 60);
+
+      C.venus = paintSphere(512, 256, (x, y, z) => {
+        const w = fbm(x * 3, y * 3, z * 3, 3) * 2;
+        const n = fbm(x * 1.5 + w, y * 4.5 + w, z * 1.5, 5);
+        return ramp([[0, 160, 110, 55], [0.5, 222, 178, 108], [1, 248, 228, 180]], n * 1.3);
+      });
+
+      const ocean = [[0, 8, 25, 80], [0.6, 18, 60, 140], [1, 45, 120, 185]];
+      const land = [[0, 45, 120, 55], [0.45, 115, 150, 65], [0.75, 175, 150, 95], [1, 125, 105, 85]];
+      C.earth = paintSphere(768, 384, (x, y, z, lat) => {
+        const h = fbm(x * 1.7 + 11, y * 1.7 + 11, z * 1.7 + 11, 6);
+        const pole = Math.abs(lat) / (Math.PI / 2);
+        if (pole + (fbm(x * 6, y * 6, z * 6, 3) - 0.5) * 0.12 > 0.87) return [238, 244, 250];
+        const sea = 0.5;
+        if (h < sea) return ramp(ocean, h / sea);
+        const dry = fbm(x * 2.4 + 40, y * 2.4 + 40, z * 2.4 + 40, 4);
+        return ramp(land, 0.2 + dry * 0.6 + (h - sea) * 0.9);
+      });
+      C.clouds = paintSphere(512, 256, (x, y, z) => {
+        const n = fbm(x * 2.2 + 50, y * 3 + 50, z * 2.2 + 50, 4);
+        return [255, 255, 255, smooth(0.5, 0.75, n) * 230];
+      });
+
+      C.mars = paintSphere(512, 256, (x, y, z, lat) => {
+        const n = fbm(x * 2.6 + 21, y * 2.6 + 21, z * 2.6 + 21, 5);
+        const d = fbm(x * 7 + 5, y * 7 + 5, z * 7 + 5, 3);
+        let col = ramp([[0, 120, 52, 30], [0.5, 178, 92, 52], [1, 222, 150, 100]], n * 1.3 - 0.1 + (d - 0.5) * 0.25);
+        const pole = Math.abs(lat) / (Math.PI / 2);
+        if (pole > 0.93) {
+          const k = smooth(0.93, 0.97, pole);
+          col = [col[0] + (240 - col[0]) * k, col[1] + (240 - col[1]) * k, col[2] + (245 - col[2]) * k];
+        }
+        return col;
+      });
+
+      C.jupiter = paintBands(7, 16, [[0, 140, 95, 65], [0.25, 190, 140, 100], [0.5, 235, 215, 185], [0.75, 200, 150, 105], [1, 115, 75, 55]], 3.5, 0.25);
+      addSpot(C.jupiter, 0.30, 0.62, 56, 30, '185,70,45', 0.9);
+      C.saturn = paintBands(17, 12, [[0, 165, 135, 90], [0.4, 222, 198, 148], [0.7, 240, 224, 184], [1, 205, 175, 125]], 2.2, 0.12);
+      C.uranus = paintBands(11, 6, [[0, 130, 200, 208], [0.5, 160, 222, 228], [1, 185, 236, 240]], 1.5, 0.1);
+      C.neptune = paintBands(13, 9, [[0, 20, 40, 140], [0.5, 45, 85, 210], [1, 95, 150, 240]], 3, 0.18);
+      addSpot(C.neptune, 0.6, 0.58, 60, 34, '15,25,90', 0.65);
+
+      C.sun = paintSphere(512, 256, (x, y, z) => {
+        const n = fbm(x * 3 + 4, y * 3 + 4, z * 3 + 4, 5);
+        const g = fbm(x * 16, y * 16, z * 16, 2);
+        return ramp([[0, 215, 70, 10], [0.45, 255, 140, 15], [0.75, 255, 200, 60], [1, 255, 245, 170]], n * 1.25 + (g - 0.5) * 0.35 - 0.05);
+      });
+      C.ring = paintRing(1.4 / 2.4);
+      C.sky = paintSky();
+      C.glow = paintGlow();
+
+      const T = {};
+      for (const k in C) T[k] = mkTex(C[k]);
+      return T;
+    }
+
+    function makeOrbitLine(r) {
+      const pts = [];
+      for (let i = 0; i < 160; i++) {
+        const a = i / 160 * TAU;
+        pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+      }
+      return new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: 0x4a5a95, transparent: true, opacity: 0.55 })
+      );
+    }
+
+    function makeLabel(text, w, h, color) {
+      const c = makeCanvas(1024, Math.round(1024 * h / w));
       const ctx = c.getContext('2d');
       let fs = c.height * 0.6;
       ctx.font = 'bold ' + fs + 'px Arial, sans-serif';
@@ -93,11 +412,10 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(text, c.width / 2, c.height / 2);
-      const mesh = new THREE.Mesh(
+      return new THREE.Mesh(
         new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ map: mkTex(c), transparent: true, side: THREE.DoubleSide })
       );
-      return mesh;
     }
 
     function label(text, y, parent, w) {
@@ -105,9 +423,39 @@
       e.setObject3D('mesh', makeLabel(text, w || 1.1, 0.28));
     }
 
-    const PW = 1024, PH = 1152;
-    let panelEl = null, panelCtx = null, panelTex = null;
-    let selected = null;
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function drawButton(ctx, b) {
+      roundRect(ctx, b.x, b.y, b.w, b.h, 14);
+      ctx.fillStyle = b.fill || '#1b2547';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = b.stroke || '#3a4a85';
+      ctx.stroke();
+      let size = b.size || 32;
+      ctx.font = 'bold ' + size + 'px Arial, sans-serif';
+      while (ctx.measureText(b.text).width > b.w - 24 && size > 14) {
+        size -= 2;
+        ctx.font = 'bold ' + size + 'px Arial, sans-serif';
+      }
+      ctx.fillStyle = b.color || '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(b.text, b.x + b.w / 2, b.y + b.h / 2 + 2);
+      ctx.textBaseline = 'alphabetic';
+    }
 
     function wrapText(ctx, text, maxW) {
       const words = text.split(' ');
@@ -126,202 +474,676 @@
       return lines;
     }
 
-    function drawPanel(d) {
-      const ctx = panelCtx;
-      ctx.clearRect(0, 0, PW, PH);
+    class Board {
+      constructor(parent, cw, ch, pw, attrs) {
+        this.cw = cw;
+        this.ch = ch;
+        this.canvas = makeCanvas(cw, ch);
+        this.ctx = this.canvas.getContext('2d');
+        this.tex = mkTex(this.canvas);
+        this.buttons = [];
+        this.el = el('a-entity', attrs, parent);
+        this.el.setObject3D('mesh', new THREE.Mesh(
+          new THREE.PlaneGeometry(pw, pw * ch / cw),
+          new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, side: THREE.DoubleSide })
+        ));
+        this.el.addEventListener('click', e => this.onClick(e));
+      }
+      onClick(e) {
+        const hit = e.detail && e.detail.intersection;
+        if (!hit || !hit.uv) return;
+        const x = hit.uv.x * this.cw, y = (1 - hit.uv.y) * this.ch;
+        for (const b of this.buttons) {
+          if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+            b.fn();
+            return;
+          }
+        }
+      }
+      update() {
+        this.tex.needsUpdate = true;
+      }
+      show(v) {
+        this.el.setAttribute('visible', v);
+        if (v) this.el.classList.add('clickable');
+        else this.el.classList.remove('clickable');
+      }
+    }
 
-      ctx.fillStyle = 'rgba(8, 12, 30, 0.93)';
-      ctx.fillRect(0, 0, PW, PH);
+    const sound = {
+      ctx: null, master: null, playing: false, chord: 0, timer: null, oscs: [],
+      chords: [[110, 164.81, 220, 261.63], [87.31, 130.81, 174.61, 220], [65.41, 130.81, 196, 261.63], [98, 146.83, 196, 246.94]],
+      ensure() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          this.ctx = new AC();
+        }
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return true;
+      },
+      unlock() {
+        if (!this.ensure()) return;
+        if (state.music && !this.playing) this.startMusic();
+      },
+      startMusic() {
+        const ctx = this.ctx;
+        this.master = ctx.createGain();
+        this.master.gain.value = 0;
+        this.master.connect(ctx.destination);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 700;
+        filter.Q.value = 0.7;
+        filter.connect(this.master);
+        this.oscs = [0, 1, 2, 3].map(i => {
+          const o = ctx.createOscillator();
+          o.type = i < 2 ? 'triangle' : 'sine';
+          o.frequency.value = this.chords[0][i];
+          o.detune.value = i % 2 ? 6 : -6;
+          const g = ctx.createGain();
+          g.gain.value = 0.07;
+          o.connect(g);
+          g.connect(filter);
+          o.start();
+          return o;
+        });
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = 0.07;
+        const lg = ctx.createGain();
+        lg.gain.value = 300;
+        lfo.connect(lg);
+        lg.connect(filter.frequency);
+        lfo.start();
+        this.timer = setInterval(() => {
+          this.chord = (this.chord + 1) % this.chords.length;
+          this.oscs.forEach((o, i) => o.frequency.setTargetAtTime(this.chords[this.chord][i], ctx.currentTime, 1.2));
+        }, 9000);
+        this.master.gain.setTargetAtTime(state.music ? 0.55 : 0, ctx.currentTime, 1.5);
+        this.playing = true;
+      },
+      setMusic(on) {
+        state.music = on;
+        if (!this.ctx) return;
+        if (on && !this.playing) this.startMusic();
+        else if (this.master) this.master.gain.setTargetAtTime(on ? 0.55 : 0, this.ctx.currentTime, 0.4);
+      },
+      tone(f, d, type, v) {
+        if (!this.ctx || !state.music) return;
+        const t = this.ctx.currentTime;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = type || 'sine';
+        o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(v || 0.1, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        o.connect(g);
+        g.connect(this.ctx.destination);
+        o.start(t);
+        o.stop(t + d + 0.05);
+      },
+      blip() { this.tone(660, 0.18, 'sine', 0.12); this.tone(990, 0.25, 'sine', 0.06); },
+      good() { this.tone(523, 0.15, 'triangle', 0.12); setTimeout(() => this.tone(784, 0.3, 'triangle', 0.12), 120); },
+      bad() { this.tone(220, 0.35, 'sawtooth', 0.07); }
+    };
+
+    let rigEl = null, camEl = null, infoBoard = null, menuBoard = null, quizBoard = null;
+    let selected = null, tween = null, tmpV = null, tmpV2 = null;
+    const orbiters = [];
+    const spinners = [];
+    const bodies = [];
+    let beltObj = null;
+
+    function releaseSelection() {
+      if (!selected) return;
+      selected.rootEl.setAttribute('scale', '1 1 1');
+      if (selected.rec) selected.rec.paused = false;
+      selected = null;
+    }
+
+    function closeInfo() {
+      releaseSelection();
+      infoBoard.show(false);
+      drawMenu();
+    }
+
+    function openInfo(body) {
+      releaseSelection();
+      selected = body;
+      body.rootEl.setAttribute('scale', '1.25 1.25 1.25');
+      if (body.rec) body.rec.paused = true;
+      drawInfo(body);
+      infoBoard.show(true);
+      drawMenu();
+      sound.blip();
+    }
+
+    function camYaw() {
+      camEl.sceneEl.camera.getWorldDirection(tmpV);
+      return Math.atan2(-tmpV.x, -tmpV.z);
+    }
+
+    function flyTo(x, z, yaw) {
+      camEl.sceneEl.camera.getWorldPosition(tmpV2);
+      const rig = rigEl.object3D;
+      let d = yaw - camYaw();
+      while (d > Math.PI) d -= TAU;
+      while (d < -Math.PI) d += TAU;
+      tween = {
+        t: 0, dur: 1700, dyaw: d, rot0: rig.rotation.y,
+        x0: tmpV2.x, z0: tmpV2.z, x1: x, z1: z,
+        lx: tmpV2.x - rig.position.x, lz: tmpV2.z - rig.position.z
+      };
+    }
+
+    function stepTween(dt) {
+      if (!tween) return;
+      tween.t += dt;
+      const k = Math.min(1, tween.t / tween.dur);
+      const u = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      const rig = rigEl.object3D;
+      const delta = tween.dyaw * u;
+      rig.rotation.y = tween.rot0 + delta;
+      const c = Math.cos(delta), s = Math.sin(delta);
+      const lx = tween.lx * c + tween.lz * s, lz = -tween.lx * s + tween.lz * c;
+      rig.position.x = tween.x0 + (tween.x1 - tween.x0) * u - lx;
+      rig.position.z = tween.z0 + (tween.z1 - tween.z0) * u - lz;
+      if (k >= 1) tween = null;
+    }
+
+    function visit(body) {
+      openInfo(body);
+      const T = new THREE.Vector3();
+      const S = new THREE.Vector3();
+      body.rootEl.object3D.getWorldPosition(T);
+      bodies[0].rootEl.object3D.getWorldPosition(S);
+      const dir = new THREE.Vector3(T.x - S.x, 0, T.z - S.z);
+      let dx, dz;
+      if (body === bodies[0] || dir.lengthSq() < 0.01) {
+        dx = T.x;
+        dz = T.z + body.dist;
+      } else {
+        dir.normalize();
+        dx = T.x - dir.x * body.dist * 0.64 - dir.z * body.dist * 0.77;
+        dz = T.z - dir.z * body.dist * 0.64 + dir.x * body.dist * 0.77;
+      }
+      flyTo(dx, dz, Math.atan2(-(T.x - dx), -(T.z - dz)));
+    }
+
+    function goHome() {
+      closeInfo();
+      flyTo(0, 0, 0);
+    }
+
+    function setTime(step) {
+      state.timeIdx = Math.max(0, Math.min(TIME_STEPS.length - 1, state.timeIdx + step));
+      state.timeScale = TIME_STEPS[state.timeIdx];
+      drawMenu();
+    }
+
+    function toggleReal() {
+      state.real = !state.real;
+      drawMenu();
+      sound.blip();
+    }
+
+    function toggleSound() {
+      sound.setMusic(!state.music);
+      drawMenu();
+    }
+
+    function drawInfo(body) {
+      const d = body.data, b = infoBoard, ctx = b.ctx, W = b.cw, H = b.ch;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(8, 12, 30, 0.94)';
+      ctx.fillRect(0, 0, W, H);
       ctx.lineWidth = 10;
       ctx.strokeStyle = d.c;
-      ctx.strokeRect(5, 5, PW - 10, PH - 10);
-
+      ctx.strokeRect(5, 5, W - 10, H - 10);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
-
       ctx.fillStyle = d.c;
       ctx.font = 'bold 90px Arial, sans-serif';
       ctx.fillText(d.n, 50, 130);
       ctx.fillStyle = '#9aa7c7';
       ctx.font = '40px Arial, sans-serif';
       ctx.fillText(d.type, 50, 190);
-
       ctx.fillStyle = '#2a3354';
-      ctx.fillRect(50, 215, PW - 100, 3);
-
+      ctx.fillRect(50, 215, W - 100, 3);
       let y = 285;
       d.rows.forEach(row => {
         ctx.fillStyle = '#8fa0c8';
         ctx.font = '38px Arial, sans-serif';
+        ctx.textAlign = 'left';
         ctx.fillText(row[0], 50, y);
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 40px Arial, sans-serif';
         ctx.textAlign = 'right';
-        ctx.fillText(row[1], PW - 50, y);
-        ctx.textAlign = 'left';
-        y += 68;
+        ctx.fillText(row[1], W - 50, y);
+        y += 66;
       });
-
+      ctx.textAlign = 'left';
       ctx.fillStyle = '#2a3354';
-      ctx.fillRect(50, y - 35, PW - 100, 3);
-
-      y += 25;
+      ctx.fillRect(50, y - 30, W - 100, 3);
+      y += 30;
       ctx.fillStyle = '#ffd36a';
       ctx.font = 'bold 38px Arial, sans-serif';
       ctx.fillText('Интересно:', 50, y);
       y += 55;
       ctx.fillStyle = '#e8ecf8';
       ctx.font = '37px Arial, sans-serif';
-      wrapText(ctx, d.fact, PW - 100).forEach(line => {
+      wrapText(ctx, d.fact, W - 100).forEach(line => {
         ctx.fillText(line, 50, y);
-        y += 50;
+        y += 48;
       });
+      b.buttons = [
+        { x: 50, y: 1040, w: 560, h: 100, text: 'Лететь сюда', size: 40, fill: '#1f4a8a', stroke: '#6aa7ff', fn: () => visit(body) },
+        { x: 630, y: 1040, w: 344, h: 100, text: 'Закрыть', size: 40, fn: closeInfo }
+      ];
+      b.buttons.forEach(btn => drawButton(ctx, btn));
+      b.update();
+    }
 
-      ctx.fillStyle = '#6b7799';
-      ctx.font = '30px Arial, sans-serif';
+    function drawMenu() {
+      const b = menuBoard, ctx = b.ctx, W = b.cw, H = b.ch;
+      ctx.clearRect(0, 0, W, H);
+      roundRect(ctx, 4, 4, W - 8, H - 8, 28);
+      ctx.fillStyle = 'rgba(8, 12, 30, 0.93)';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#3a4a85';
+      ctx.stroke();
+      ctx.fillStyle = '#9aa7c7';
+      ctx.font = 'bold 34px Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Нажмите на панель, чтобы закрыть', PW / 2, PH - 30);
-
-      panelTex.needsUpdate = true;
+      ctx.fillText('ПУТЕШЕСТВИЕ ПО СОЛНЕЧНОЙ СИСТЕМЕ', W / 2, 62);
+      b.buttons = [];
+      bodies.forEach((bd, i) => {
+        const on = selected === bd;
+        b.buttons.push({ x: 38 + i * 148, y: 92, w: 140, h: 90, text: bd.data.n, size: 28,
+          fill: on ? bd.data.c : '#1b2547', color: on ? '#0b1026' : '#ffffff', stroke: bd.data.c, fn: () => visit(bd) });
+      });
+      b.buttons.push({ x: 38, y: 215, w: 110, h: 90, text: '−', size: 56, fn: () => setTime(-1) });
+      b.buttons.push({ x: 532, y: 215, w: 110, h: 90, text: '+', size: 56, fn: () => setTime(1) });
+      b.buttons.push({ x: 700, y: 215, w: 662, h: 90, text: state.real ? 'Расстояния: РЕАЛЬНЫЕ' : 'Расстояния: удобные', size: 34,
+        fill: state.real ? '#27508a' : '#1b2547', stroke: '#6aa7ff', fn: toggleReal });
+      b.buttons.push({ x: 38, y: 340, w: 430, h: 90, text: 'Викторина', size: 38, fill: '#4a2a6a', stroke: '#b27cff', fn: startQuiz });
+      b.buttons.push({ x: 485, y: 340, w: 430, h: 90, text: 'Звук: ' + (state.music ? 'вкл' : 'выкл'), size: 38, fn: toggleSound });
+      b.buttons.push({ x: 932, y: 340, w: 430, h: 90, text: 'В начало', size: 38, fn: goHome });
+      b.buttons.forEach(btn => drawButton(ctx, btn));
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 36px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Время: ' + (state.timeScale === 0 ? 'пауза' : '×' + state.timeScale), 337, 270);
+      ctx.fillStyle = '#6b7799';
+      ctx.font = '26px Arial, sans-serif';
+      ctx.fillText('Размеры планет на сцене увеличены, иначе их было бы не разглядеть', W / 2, 482);
+      ctx.fillText('VR: левый стик — ходьба, правый стик — поворот', W / 2, 525);
+      b.update();
     }
 
-    function releaseSelection() {
-      if (!selected) return;
-      selected.target.setAttribute('scale', '1 1 1');
-      if (selected.pivot) selected.pivot.emit('resume-orbit');
-      selected = null;
+    const quiz = { list: [], i: 0, score: 0, picked: -1, done: false };
+
+    function shuffle(a) {
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const t = a[i];
+        a[i] = a[j];
+        a[j] = t;
+      }
+      return a;
     }
 
-    function closeInfo() {
-      releaseSelection();
-      panelEl.setAttribute('visible', false);
-      panelEl.classList.remove('clickable');
+    function startQuiz() {
+      quiz.list = shuffle(QUESTIONS.slice()).slice(0, 5).map(q =>
+        ({ q: q.q, opts: shuffle(q.a.map((t, k) => ({ t: t, ok: k === q.c }))) }));
+      quiz.i = 0;
+      quiz.score = 0;
+      quiz.picked = -1;
+      quiz.done = false;
+      quizBoard.show(true);
+      drawQuiz();
+      sound.blip();
     }
 
-    function openInfo(data, target, pivot) {
-      releaseSelection();
-      selected = { data: data, target: target, pivot: pivot };
-      target.setAttribute('scale', '1.3 1.3 1.3');
-      if (pivot) pivot.emit('pause-orbit');
-      drawPanel(data);
-      panelEl.setAttribute('visible', true);
-      panelEl.classList.add('clickable');
+    function closeQuiz() {
+      quizBoard.show(false);
     }
 
-    function bindInteraction(trigger, target, data, pivot) {
+    function answer(k) {
+      if (quiz.picked >= 0) return;
+      quiz.picked = k;
+      if (quiz.list[quiz.i].opts[k].ok) {
+        quiz.score++;
+        sound.good();
+      } else {
+        sound.bad();
+      }
+      drawQuiz();
+    }
+
+    function nextQuestion() {
+      if (quiz.i < quiz.list.length - 1) {
+        quiz.i++;
+        quiz.picked = -1;
+      } else {
+        quiz.done = true;
+      }
+      drawQuiz();
+    }
+
+    function drawQuiz() {
+      const b = quizBoard, ctx = b.ctx, W = b.cw, H = b.ch;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(8, 12, 30, 0.95)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#b27cff';
+      ctx.strokeRect(5, 5, W - 10, H - 10);
+      b.buttons = [{ x: W - 130, y: 30, w: 90, h: 70, text: '✕', size: 40, fn: closeQuiz }];
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#b27cff';
+      ctx.font = 'bold 54px Arial, sans-serif';
+      ctx.fillText('Викторина', 50, 100);
+      if (quiz.done) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 80px Arial, sans-serif';
+        ctx.fillText('Результат: ' + quiz.score + ' из ' + quiz.list.length, 50, 330);
+        const n = quiz.list.length;
+        const text = quiz.score === n ? 'Отлично! Ты настоящий знаток космоса.'
+          : quiz.score >= n - 2 ? 'Хорошо! Ещё чуть-чуть до идеала.' : 'Попробуй ещё раз и изучи планеты.';
+        ctx.fillStyle = '#ffd36a';
+        ctx.font = '42px Arial, sans-serif';
+        wrapText(ctx, text, W - 100).forEach((line, i) => ctx.fillText(line, 50, 430 + i * 56));
+        b.buttons.push({ x: 100, y: 700, w: 824, h: 110, text: 'Ещё раз', size: 44, fill: '#4a2a6a', stroke: '#b27cff', fn: startQuiz });
+        b.buttons.push({ x: 100, y: 840, w: 824, h: 110, text: 'Закрыть', size: 44, fn: closeQuiz });
+      } else {
+        const q = quiz.list[quiz.i];
+        ctx.fillStyle = '#9aa7c7';
+        ctx.font = '34px Arial, sans-serif';
+        ctx.fillText('Вопрос ' + (quiz.i + 1) + ' из ' + quiz.list.length + '   ·   Счёт: ' + quiz.score, 50, 165);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 46px Arial, sans-serif';
+        wrapText(ctx, q.q, W - 100).forEach((line, i) => ctx.fillText(line, 50, 250 + i * 58));
+        q.opts.forEach((o, k) => {
+          let fill = '#1b2547', stroke = '#3a4a85';
+          if (quiz.picked >= 0) {
+            if (o.ok) { fill = '#1f6b3a'; stroke = '#5fe08a'; }
+            else if (k === quiz.picked) { fill = '#7a2a2a'; stroke = '#ff6b6b'; }
+          }
+          b.buttons.push({ x: 50, y: 430 + k * 120, w: W - 100, h: 100, text: o.t, size: 38, fill: fill, stroke: stroke, fn: () => answer(k) });
+        });
+        if (quiz.picked >= 0) {
+          const last = quiz.i === quiz.list.length - 1;
+          b.buttons.push({ x: 250, y: 980, w: 524, h: 110, text: last ? 'Результат' : 'Далее', size: 44, fill: '#1f4a8a', stroke: '#6aa7ff', fn: nextQuestion });
+        }
+      }
+      b.buttons.forEach(btn => drawButton(ctx, btn));
+      b.update();
+    }
+
+    function bindInteraction(trigger, body) {
       trigger.addEventListener('mouseenter', () => {
-        if (!selected || selected.target !== target) target.setAttribute('scale', '1.15 1.15 1.15');
+        if (selected !== body) body.rootEl.setAttribute('scale', '1.15 1.15 1.15');
       });
       trigger.addEventListener('mouseleave', () => {
-        if (!selected || selected.target !== target) target.setAttribute('scale', '1 1 1');
+        if (selected !== body) body.rootEl.setAttribute('scale', '1 1 1');
       });
       trigger.addEventListener('click', () => {
-        if (selected && selected.target === target) closeInfo();
-        else openInfo(data, target, pivot);
+        if (selected === body) closeInfo();
+        else openInfo(body);
       });
+    }
+
+    function registerComponents() {
+      AFRAME.registerComponent('thumbstick-move', {
+        schema: { mode: { default: 'move' }, speed: { default: 3 } },
+        init: function () {
+          this.x = 0;
+          this.y = 0;
+          this.turned = false;
+          this.dir = new THREE.Vector3();
+          this.right = new THREE.Vector3();
+          this.up = new THREE.Vector3(0, 1, 0);
+          this.el.addEventListener('thumbstickmoved', e => {
+            this.x = e.detail.x;
+            this.y = e.detail.y;
+          });
+        },
+        tick: function (time, delta) {
+          if (tween) return;
+          const rig = this.el.parentNode.object3D;
+          if (this.data.mode === 'turn') {
+            if (Math.abs(this.x) > 0.7 && !this.turned) {
+              rig.rotation.y += (this.x > 0 ? -1 : 1) * Math.PI / 6;
+              this.turned = true;
+            } else if (Math.abs(this.x) < 0.3) {
+              this.turned = false;
+            }
+            return;
+          }
+          if (Math.abs(this.x) < 0.15 && Math.abs(this.y) < 0.15) return;
+          this.el.sceneEl.camera.getWorldDirection(this.dir);
+          this.dir.y = 0;
+          if (this.dir.lengthSq() < 0.0001) return;
+          this.dir.normalize();
+          this.right.crossVectors(this.dir, this.up);
+          const step = this.data.speed * delta / 1000;
+          rig.position.addScaledVector(this.dir, -this.y * step);
+          rig.position.addScaledVector(this.right, this.x * step);
+        }
+      });
+
+      AFRAME.registerComponent('world', {
+        tick: function (time, dt) {
+          dt = Math.min(dt, 80);
+          const k = state.timeScale;
+          state.mix += ((state.real ? 1 : 0) - state.mix) * Math.min(1, dt * 0.0035);
+          orbiters.forEach(o => {
+            if (!o.paused) o.pivot.rotation.y += TAU * dt / o.period * k;
+            const r = o.base + (o.real - o.base) * state.mix;
+            o.root.position.x = r;
+            const s = r / o.base;
+            o.line.scale.set(s, s, s);
+          });
+          spinners.forEach(s => {
+            s.obj.rotation.y += TAU * dt / s.period * k;
+          });
+          if (beltObj) {
+            const bs = 1 + 0.79 * state.mix;
+            beltObj.scale.set(bs, 1, bs);
+          }
+          stepTween(dt);
+        }
+      });
+    }
+
+    function buildBelt(system) {
+      const N = 700;
+      const belt = el('a-entity', {}, system);
+      const mesh = new THREE.InstancedMesh(
+        new THREE.IcosahedronGeometry(1, 0),
+        new THREE.MeshStandardMaterial({ color: 0x9a9086, roughness: 1 }),
+        N
+      );
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+      const pos = new THREE.Vector3(), sc = new THREE.Vector3();
+      const rr = rng(42);
+      for (let i = 0; i < N; i++) {
+        const a = rr() * TAU, r = 4.75 + rr() * 0.45;
+        pos.set(Math.cos(a) * r, (rr() - 0.5) * 0.12, Math.sin(a) * r);
+        e.set(rr() * 3, rr() * 3, rr() * 3);
+        q.setFromEuler(e);
+        const s = 0.012 + rr() * rr() * 0.03;
+        sc.set(s, s * (0.7 + rr() * 0.5), s);
+        m4.compose(pos, q, sc);
+        mesh.setMatrixAt(i, m4);
+      }
+      belt.setObject3D('mesh', mesh);
+      spinners.push({ obj: belt.object3D, period: 150000 });
+      beltObj = belt.object3D;
+    }
+
+    function buildPlanet(p, system, TEX) {
+      const pivotEl = el('a-entity', { rotation: '0 ' + p.a0 + ' 0' }, system);
+      const lineEl = el('a-entity', {}, system);
+      lineEl.setObject3D('mesh', makeOrbitLine(p.r));
+      const rootEl = el('a-entity', { position: p.r + ' 0 0' }, pivotEl);
+      const tiltEl = el('a-entity', { rotation: '0 0 ' + p.tilt }, rootEl);
+      const bodyEl = el('a-entity', {}, tiltEl);
+      bodyEl.setObject3D('mesh', new THREE.Mesh(
+        new THREE.SphereGeometry(p.s, 48, 32),
+        new THREE.MeshStandardMaterial({ map: TEX[p.kind], roughness: 1, metalness: 0 })
+      ));
+      spinners.push({ obj: bodyEl.object3D, period: p.spin });
+
+      if (p.kind === 'earth') {
+        const cl = el('a-entity', {}, tiltEl);
+        cl.setObject3D('mesh', new THREE.Mesh(
+          new THREE.SphereGeometry(p.s * 1.02, 48, 32),
+          new THREE.MeshStandardMaterial({ map: TEX.clouds, transparent: true, roughness: 1, depthWrite: false })
+        ));
+        spinners.push({ obj: cl.object3D, period: p.spin * 0.8 });
+        const atm = el('a-entity', {}, rootEl);
+        atm.setObject3D('mesh', new THREE.Mesh(
+          new THREE.SphereGeometry(p.s * 1.07, 40, 28),
+          new THREE.MeshBasicMaterial({ color: 0x66aaff, transparent: true, opacity: 0.14, depthWrite: false })
+        ));
+      }
+
+      if (p.ring) {
+        const ringEl = el('a-entity', { rotation: '-90 0 0' }, tiltEl);
+        ringEl.setObject3D('mesh', new THREE.Mesh(
+          new THREE.RingGeometry(p.s * 1.4, p.s * 2.4, 128),
+          new THREE.MeshBasicMaterial({ map: TEX.ring, color: 0xe8e0d0, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+        ));
+      }
+
+      (p.moons || []).forEach(m => {
+        const mp = el('a-entity', { rotation: '0 ' + m.a0 + ' 0' }, rootEl);
+        const me = el('a-entity', { position: m.r + ' 0 0' }, mp);
+        me.setObject3D('mesh', new THREE.Mesh(
+          new THREE.SphereGeometry(m.s, 20, 14),
+          new THREE.MeshStandardMaterial({ map: TEX.moon, color: m.c, roughness: 1 })
+        ));
+        spinners.push({ obj: mp.object3D, period: m.t });
+      });
+
+      label(p.n, p.s + 0.3, rootEl);
+
+      const hit = el('a-sphere', {
+        radius: Math.max(p.s * 1.6, 0.28),
+        class: 'clickable',
+        material: 'opacity: 0; transparent: true; depthWrite: false'
+      }, rootEl);
+
+      const rec = { pivot: pivotEl.object3D, root: rootEl.object3D, line: lineEl.object3D,
+        base: p.r, real: 3.3 * p.au, period: p.t, paused: false };
+      orbiters.push(rec);
+      const body = { data: p, rootEl: rootEl, rec: rec, dist: Math.max(1, p.s * 5 + 0.6) };
+      bodies.push(body);
+      bindInteraction(hit, body);
     }
 
     function init() {
+      registerComponents();
+      tmpV = new THREE.Vector3();
+      tmpV2 = new THREE.Vector3();
+      const TEX = buildTextures();
+
       const scene = el('a-scene', {
         background: 'color: #02030a',
         cursor: 'rayOrigin: mouse',
         raycaster: 'objects: .clickable'
       });
 
-      el('a-entity', { light: 'type: ambient; color: #556; intensity: 0.9' }, scene);
-      el('a-entity', {
-        position: '0 1.5 -11',
-        light: 'type: point; color: #fff2cc; intensity: 2.2; distance: 80; decay: 1'
-      }, scene);
+      el('a-entity', { world: '' }, scene);
+      el('a-entity', { light: 'type: ambient; color: #667; intensity: 0.5' }, scene);
+
+      const sky = el('a-entity', {}, scene);
+      const skyMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(900, 48, 32),
+        new THREE.MeshBasicMaterial({ map: TEX.sky, side: THREE.BackSide, depthWrite: false })
+      );
+      skyMesh.renderOrder = -10;
+      sky.setObject3D('mesh', skyMesh);
 
       const t1 = el('a-entity', { position: '0 2.7 -3' }, scene);
       t1.setObject3D('mesh', makeLabel('Солнечная система', 3, 0.6, '#ffffff'));
       const t2 = el('a-entity', { position: '0 2.25 -3' }, scene);
-      t2.setObject3D('mesh', makeLabel('Нажмите на планету, чтобы узнать о ней', 3.6, 0.3, '#9aa7c7'));
+      t2.setObject3D('mesh', makeLabel('Нажмите на планету или выберите её в меню', 3.8, 0.3, '#9aa7c7'));
 
-      const rig = el('a-entity', { position: '0 0 0' }, scene);
-      el('a-camera', { position: '0 1.6 0' }, rig);
+      rigEl = el('a-entity', { id: 'rig', position: '0 0 0' }, scene);
+      camEl = el('a-camera', { position: '0 1.6 0', 'wasd-controls': 'acceleration: 30', camera: 'far: 2000; near: 0.05' }, rigEl);
 
-      el('a-entity', { 'laser-controls': 'hand: left', raycaster: 'objects: .clickable' }, scene);
-      el('a-entity', { 'laser-controls': 'hand: right', raycaster: 'objects: .clickable' }, scene);
+      el('a-entity', {
+        'laser-controls': 'hand: left',
+        raycaster: 'objects: .clickable',
+        'thumbstick-move': 'mode: move; speed: 3'
+      }, rigEl);
+      el('a-entity', {
+        'laser-controls': 'hand: right',
+        raycaster: 'objects: .clickable',
+        'thumbstick-move': 'mode: turn'
+      }, rigEl);
 
-      const c = document.createElement('canvas');
-      c.width = PW;
-      c.height = PH;
-      panelCtx = c.getContext('2d');
-      panelTex = new THREE.CanvasTexture(c);
-      panelEl = el('a-entity', {
-        position: '-2.4 1.45 -3.2',
-        'look-at': '[camera]',
-        visible: 'false'
-      }, scene);
-      panelEl.setObject3D('mesh', new THREE.Mesh(
-        new THREE.PlaneGeometry(1.8, 1.8 * PH / PW),
-        new THREE.MeshBasicMaterial({ map: panelTex, transparent: true, side: THREE.DoubleSide })
-      ));
-      panelEl.addEventListener('click', closeInfo);
+      infoBoard = new Board(rigEl, 1024, 1180, 1.4, { position: '-1.45 1.55 -2.3', rotation: '0 32 0', visible: 'false' });
+      quizBoard = new Board(rigEl, 1024, 1200, 1.4, { position: '1.45 1.55 -2.3', rotation: '0 -32 0', visible: 'false' });
+      menuBoard = new Board(rigEl, 1400, 580, 1.6, { position: '0 0.95 -1.35', rotation: '-45 0 0', class: 'clickable' });
 
       const system = el('a-entity', { position: '0 1.5 -11' }, scene);
-      const sun = el('a-sphere', {
-        radius: 0.9, class: 'clickable', material: 'shader: flat; color: #ffcc33'
-      }, system);
-      label('Солнце', 1.3, sun, 1.6);
-      bindInteraction(sun, sun, sunInfo, null);
+      el('a-entity', { light: 'type: point; color: #fff2d6; intensity: 1.9; distance: 0; decay: 0' }, system);
 
-      planets.forEach(p => {
-        const pivot = el('a-entity', {
-          animation: 'property: rotation; to: 0 360 0; dur: ' + p.t +
-                     '; easing: linear; loop: true; pauseEvents: pause-orbit; resumeEvents: resume-orbit'
-        }, system);
+      const sunRoot = el('a-entity', {}, system);
+      const sunBodyEl = el('a-entity', {}, sunRoot);
+      sunBodyEl.setObject3D('mesh', new THREE.Mesh(
+        new THREE.SphereGeometry(0.9, 64, 48),
+        new THREE.MeshBasicMaterial({ map: TEX.sun })
+      ));
+      spinners.push({ obj: sunBodyEl.object3D, period: 40000 });
+      const glowEl = el('a-entity', {}, sunRoot);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: TEX.glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false
+      }));
+      glow.scale.set(5.5, 5.5, 1);
+      glowEl.setObject3D('mesh', glow);
+      label('Солнце', 1.3, sunRoot, 1.6);
+      const sunHit = el('a-sphere', {
+        radius: 1.05, class: 'clickable', material: 'opacity: 0; transparent: true; depthWrite: false'
+      }, sunRoot);
+      const sunBody = { data: sunInfo, rootEl: sunRoot, rec: null, dist: 5.5 };
+      bodies.push(sunBody);
+      bindInteraction(sunHit, sunBody);
 
-        el('a-ring', {
-          'radius-inner': p.r - 0.01, 'radius-outer': p.r + 0.01,
-          rotation: '-90 0 0',
-          material: 'color: #3a4468; opacity: 0.5; transparent: true; side: double'
-        }, system);
+      planets.forEach(p => buildPlanet(p, system, TEX));
+      buildBelt(system);
 
-        const planet = el('a-sphere', {
-          radius: p.s, position: p.r + ' 0 0',
-          material: 'color: ' + p.c + '; roughness: 1'
-        }, pivot);
-        planet.setAttribute('animation__spin',
-          'property: rotation; to: 0 360 0; dur: 8000; easing: linear; loop: true');
+      drawMenu();
 
-        label(p.n, p.s + 0.3, planet);
+      const unlock = () => sound.unlock();
+      ['pointerdown', 'keydown', 'touchend'].forEach(ev => window.addEventListener(ev, unlock));
+      scene.addEventListener('enter-vr', unlock);
 
-        const hit = el('a-sphere', {
-          radius: Math.max(p.s * 1.6, 0.28),
-          class: 'clickable',
-          material: 'opacity: 0; transparent: true; depthWrite: false'
-        }, planet);
-        bindInteraction(hit, planet, p, pivot);
-
-        if (p.ring) {
-          el('a-ring', {
-            'radius-inner': p.s * 1.4, 'radius-outer': p.s * 2.2,
-            rotation: '-70 0 0',
-            material: 'color: #cbb98a; side: double; opacity: 0.85; transparent: true'
-          }, planet);
-        }
-
-        if (p.moon) {
-          const moonPivot = el('a-entity', {
-            animation: 'property: rotation; to: 0 360 0; dur: 3000; easing: linear; loop: true'
-          }, planet);
-          el('a-sphere', { radius: 0.05, position: '0.4 0 0', material: 'color: #cfcfcf' }, moonPivot);
-        }
+      window.addEventListener('keydown', e => {
+        if (e.repeat) return;
+        const k = e.key.toLowerCase();
+        if (k.length === 1 && k >= '0' && k <= '8') visit(bodies[+k]);
+        else if (k === 'h') goHome();
+        else if (k === 'm') toggleSound();
+        else if (k === 'q') startQuiz();
+        else if (k === 'r') toggleReal();
+        else if (k === '+' || k === '=') setTime(1);
+        else if (k === '-') setTime(-1);
+        else if (k === 'escape') closeInfo();
       });
 
-      for (let i = 0; i < 250; i++) {
-        const theta = Math.random() * Math.PI * 2;
-        const phi = Math.acos(2 * Math.random() - 1);
-        const d = 40;
-        el('a-sphere', {
-          radius: 0.08 + Math.random() * 0.1,
-          position: (d * Math.sin(phi) * Math.cos(theta)) + ' ' + (d * Math.cos(phi)) + ' ' + (d * Math.sin(phi) * Math.sin(theta)),
-          material: 'shader: flat; color: #ffffff'
-        }, scene);
-      }
+      scene.addEventListener('loaded', () => {
+        const l = document.getElementById('loading');
+        l.style.opacity = 0;
+        setTimeout(() => l.remove(), 700);
+      });
 
       document.body.appendChild(scene);
     }
@@ -339,7 +1161,7 @@
       }
       const s = document.createElement('script');
       s.src = sources[i];
-      s.onload = init;
+      s.onload = () => setTimeout(init, 40);
       s.onerror = () => loadAFrame(i + 1);
       document.head.appendChild(s);
     }
