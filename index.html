@@ -14,12 +14,12 @@
 <body>
   <div id="msg"></div>
   <div id="loading">Ғарыш жүктелуде…</div>
-  <div id="hint">WASD — жүру · тінтуір — айналаға қарау · ғаламшарды басыңыз — ақпарат<br>0–8 — ғаламшарға ұшу · H — үйге · M — дыбыс · Q — викторина · +/− — уақыт · R — қашықтық · L — сызықтар</div>
+  <div id="hint">WASD — жүру · тінтуір — айналаға қарау · ғаламшарды, айды немесе жұлдызды басыңыз — ақпарат<br>0–8 — ғаламшарға ұшу · T — экскурсия · P — салыстыру · H — үйге · M — дыбыс · Q — викторина · +/− — уақыт · R — қашықтық · L — сызықтар</div>
 
   <script>
     const TAU = Math.PI * 2;
     const TIME_STEPS = [0, 0.25, 0.5, 1, 2, 4, 8, 16];
-    const state = { timeIdx: 3, timeScale: 1, real: false, mix: 0, music: true, lines: true };
+    const state = { timeIdx: 3, timeScale: 1, real: false, mix: 0, music: true, lines: true, tab: 0 };
 
     const planets = [
       { n: 'Меркурий', kind: 'mercury', r: 1.6, s: 0.10, c: '#a8a39a', t: 6000, a0: 30, tilt: 0, spin: 20000, au: 0.39,
@@ -33,7 +33,7 @@
                ['Тәулігі', '243 Жер тәулігі'], ['Температурасы', '≈ +465 °C'], ['Серіктері', 'жоқ']],
         fact: 'Тығыз атмосфераның әсерінен ең ыстық ғаламшар. Көпшілік ғаламшарларға қарама-қарсы бағытта айналады, сондықтан Күн онда батыстан шығады.' },
       { n: 'Жер', kind: 'earth', r: 3.3, s: 0.20, c: '#3b7bd8', t: 12000, a0: 250, tilt: 23, spin: 6000, au: 1,
-        moons: [{ r: 0.42, s: 0.055, t: 3000, c: 0xdddddd, a0: 0 }],
+        moons: [{ r: 0.42, s: 0.055, t: 3000, c: 0xdddddd, a0: 0, k: 'moon' }],
         type: 'Жер тобындағы ғаламшар',
         rows: [['Диаметрі', '12 742 км'], ['Күннен қашықтығы', '149,6 млн км'], ['Жылы', '365,25 тәулік'],
                ['Тәулігі', '24 сағат'], ['Температурасы', 'орташа +15 °C'], ['Серіктері', '1 (Ай)']],
@@ -44,8 +44,8 @@
                ['Тәулігі', '24 сағ 37 мин'], ['Температурасы', '−125 … +20 °C'], ['Серіктері', '2 (Фобос, Деймос)']],
         fact: 'Марста биіктігі шамамен 22 км Олимп тауы бар — бұл Күн жүйесіндегі ең биік жанартау. Ғаламшарға қызыл түс беретін — темір оксиді.' },
       { n: 'Юпитер', kind: 'jupiter', r: 5.7, s: 0.55, c: '#d1a77a', t: 24000, a0: 70, tilt: 3, spin: 3000, au: 5.2,
-        moons: [{ r: 0.95, s: 0.05, t: 2500, c: 0xe6d27a, a0: 0 }, { r: 1.15, s: 0.045, t: 4000, c: 0xd9cdb8, a0: 90 },
-                { r: 1.4, s: 0.07, t: 6500, c: 0xa89d90, a0: 200 }, { r: 1.7, s: 0.065, t: 10000, c: 0x7a7168, a0: 300 }],
+        moons: [{ r: 0.95, s: 0.05, t: 2500, c: 0xe6d27a, a0: 0, k: 'io' }, { r: 1.15, s: 0.045, t: 4000, c: 0xd9cdb8, a0: 90, k: 'europa' },
+                { r: 1.4, s: 0.07, t: 6500, c: 0xa89d90, a0: 200, k: 'ganymede' }, { r: 1.7, s: 0.065, t: 10000, c: 0x7a7168, a0: 300, k: 'callisto' }],
         type: 'Газ алыбы',
         rows: [['Диаметрі', '139 820 км'], ['Күннен қашықтығы', '778,5 млн км'], ['Жылы', '≈ 11,9 Жер жылы'],
                ['Тәулігі', '≈ 9 сағ 56 мин'], ['Температурасы', '≈ −110 °C (бұлттар)'], ['Серіктері', '90-нан астам']],
@@ -164,43 +164,96 @@
     };
 
     const CONSTELLATIONS = [
-      { n: 'Үлкен Аю', az: -45, el: 24, color: '#9ec5ff',
+      { n: 'Үлкен Аю', az: -40, el: 25, color: '#9ec5ff',
         stars: [[10, 0, 1.1], [9, -5, 1], [1, -5, 0.9], [0, 0, 0.9], [-6, 2, 1.2], [-12, 1, 1.1, '#dfe8ff', 'mizar'], [-19, -2, 1]],
         lines: [[0, 1], [1, 2], [2, 3], [3, 0], [3, 4], [4, 5], [5, 6]],
         data: { type: 'Шоқжұлдыз',
           rows: [['Латынша', 'Ursa Major'], ['Негізгі жұлдыз', '7 (шөміш)'], ['Ең жарығы', 'Алиот'], ['Көрінуі', 'Жыл бойы'], ['Халықта', 'Жетіқарақшы']],
           fact: 'Шөміш пішінді жеті жарық жұлдыз. Шөмішті құрайтын шеткі екі жұлдыз арқылы түзу жүргізсең, Темірқазыққа келесің.' } },
-      { n: 'Кіші Аю', az: -100, el: 20, color: '#ffe9b8',
+      { n: 'Кіші Аю', az: -75, el: 20, color: '#ffe9b8',
         stars: [[0, 0, 1.2, '#fff3d6', 'polaris'], [-2, -3, 0.7], [-5, -5, 0.7], [-9, -6, 0.8], [-10, -1.5, 0.7], [-16, -2, 0.9], [-16, -8, 1]],
         lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
         data: { type: 'Шоқжұлдыз',
           rows: [['Латынша', 'Ursa Minor'], ['Негізгі жұлдыз', '7'], ['Ең жарығы', 'Темірқазық'], ['Көрінуі', 'Жыл бойы']],
           fact: 'Кіші шөміштің «сабы» Темірқазықпен аяқталады. Ол аспанда дерлік қозғалмайды, сондықтан ертеде жолаушылар бағытты осы жұлдыздан анықтаған.' } },
-      { n: 'Орион', az: 40, el: 22, color: '#a9c8ff',
+      { n: 'Орион', az: 35, el: 22, color: '#a9c8ff',
         stars: [[-4, 8, 1.4, '#ff9a66', 'betelgeuse'], [4, 8, 1.1, '#bcd4ff'], [-2, -0.5, 1], [0, 0, 1.1], [2, 0.5, 1], [-4, -8, 0.9], [4, -8, 1.4, '#9dc4ff', 'rigel'], [0, 11, 0.7]],
         lines: [[0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [0, 1], [0, 7], [1, 7]],
         data: { type: 'Шоқжұлдыз',
           rows: [['Латынша', 'Orion'], ['Негізгі жұлдыз', '7 жарық'], ['Ең жарығы', 'Ригель'], ['Белдігі', '3 жұлдыз'], ['Көрінуі', 'Қыс мезгілінде']],
           fact: 'Аңшы Орионның белдігін үш жарық жұлдыз құрайды. Иығындағы қызыл Бетельгейзе мен аяғындағы көгілдір Ригель — аспандағы ең танымал жұлдыздар.' } },
-      { n: 'Кассиопея', az: 100, el: 20, color: '#d6b8ff',
+      { n: 'Кассиопея', az: 110, el: 22, color: '#d6b8ff',
         stars: [[-9, -1, 1], [-4.5, -5, 1], [0, -1.5, 1], [4.5, -5.5, 0.9], [9, -1, 0.9]],
         lines: [[0, 1], [1, 2], [2, 3], [3, 4]],
         data: { type: 'Шоқжұлдыз',
           rows: [['Латынша', 'Cassiopeia'], ['Негізгі жұлдыз', '5'], ['Пішіні', '«W» әрпі'], ['Көрінуі', 'Жыл бойы']],
           fact: 'Аспанда «W» (немесе «М») әрпіне ұқсайды. Аңыз бойынша, Кассиопея — Эфиопияның патшайымы. Шоқжұлдыз Құс жолының ішінде орналасқан.' } },
-      { n: 'Аққу', az: 150, el: 22, color: '#bfe6ff',
+      { n: 'Аққу', az: 150, el: 24, color: '#bfe6ff',
         stars: [[0, 10, 1.3, '#e8f0ff', 'deneb'], [0, 0, 1], [0, -10, 0.9, '#ffe0a0', 'albireo'], [-7, 2, 0.8], [7, 2, 0.8]],
         lines: [[0, 1], [1, 2], [3, 1], [1, 4]],
         data: { type: 'Шоқжұлдыз',
           rows: [['Латынша', 'Cygnus'], ['Ең жарығы', 'Денеб'], ['Басқа атауы', 'Солтүстік крест'], ['Көрінуі', 'Жаз бен күзде']],
           fact: 'Аққу қанатын жайып ұшып бара жатқандай, ал жұлдыздары үлкен крест құрайды. Мұнда екі түсті ғажайып қос жұлдыз — Альбирео орналасқан.' } },
-      { n: 'Арыстан', az: -150, el: 22, color: '#ffd9a0',
+      { n: 'Арыстан', az: -145, el: 22, color: '#ffd9a0',
         stars: [[0, -6, 1.3, '#cfe0ff', 'regulus'], [-1, -1, 0.8], [-3, 2, 1], [-3.5, 6, 0.8], [-1, 9, 0.8], [1, 7, 0.8], [9, 2, 1], [16, -2, 1], [9, -3, 0.8]],
         lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [2, 6], [6, 7], [7, 8], [8, 6]],
         data: { type: 'Шоқжұлдыз',
           rows: [['Латынша', 'Leo'], ['Ең жарығы', 'Регул'], ['Пішіні', 'Орақ пен үшбұрыш'], ['Көрінуі', 'Көктемде']],
           fact: 'Арыстанның кеудесіндегі «орақ» пішінді жұлдыздар тобы Регулмен аяқталады. Қараша айында осы шоқжұлдыздан Леонид метеор жаңбыры байқалады.' } }
     ];
+
+    STAR_CARDS.sirius = { n: 'Сириус', c: '#d8e8ff', type: 'Жұлдыз · Үлкен Ит',
+      rows: [['Қашықтығы', '≈ 8,6 жарық жылы'], ['Түрі', 'Ақ жұлдыз'], ['Жарықтығы', '≈ 25 Күн'], ['Ерекшелігі', 'Ең жарық жұлдыз']],
+      fact: 'Сириус — түнгі аспандағы ең жарық жұлдыз. Оның жанында «Сириус B» деген шағын ақ ергежейлі жұлдыз бар. Ертеде оны «Ит жұлдызы» деп атаған.' };
+    STAR_CARDS.vega = { n: 'Вега', c: '#dfeaff', type: 'Жұлдыз · Лира',
+      rows: [['Қашықтығы', '≈ 25 жарық жылы'], ['Түрі', 'Ақ жұлдыз'], ['Беті', '≈ 9 600 °C'], ['Жарықтығы', '≈ 40 Күн']],
+      fact: 'Вега — «жазғы үшбұрыштың» ең жарық жұлдызы (Денеб және Альтаирмен бірге). Шамамен 12 000 жылдан кейін Вега Жердің солтүстік полюс жұлдызына айналады.' };
+
+    CONSTELLATIONS.push(
+      { n: 'Үлкен Ит', az: 70, el: 12, color: '#cfe3ff',
+        stars: [[0, 0, 1.6, '#d8e8ff', 'sirius'], [-4, 6, 0.9], [-6.5, 1, 0.8], [3, -7, 1.2, '#fff0c0'], [-1, -11, 1.2, '#bcd4ff'], [5, -12.5, 0.9]],
+        lines: [[0, 1], [0, 2], [0, 3], [3, 4], [3, 5]],
+        data: { type: 'Шоқжұлдыз',
+          rows: [['Латынша', 'Canis Major'], ['Ең жарығы', 'Сириус'], ['Орналасуы', 'Орионның жанында'], ['Көрінуі', 'Қыс мезгілінде']],
+          fact: 'Үлкен Ит Орионның аяқ жағында тұрады. Мұнда бүкіл түнгі аспандағы ең жарық жұлдыз — Сириус орналасқан.' } },
+      { n: 'Лира', az: 180, el: 32, color: '#c9dcff',
+        stars: [[0, 6, 1.5, '#dfeaff', 'vega'], [2, 4, 0.6], [1.5, 2.5, 0.7], [-1.5, -3, 0.8], [1.5, -3.5, 0.9]],
+        lines: [[0, 2], [0, 1], [1, 2], [2, 3], [3, 4], [4, 2]],
+        data: { type: 'Шоқжұлдыз',
+          rows: [['Латынша', 'Lyra'], ['Ең жарығы', 'Вега'], ['Мөлшері', 'Шағын'], ['Көрінуі', 'Жаз мезгілінде']],
+          fact: 'Лира — шағын, бірақ жарқын шоқжұлдыз. Аңыз бойынша, ол ежелгі музыкалық аспап — лираның бейнесі.' } },
+      { n: 'Үркер', az: -110, el: 30, k: 8, sp: 9, hit: 6, color: '#8fb8ff',
+        stars: [[0, 0, 1.1, '#bcd4ff'], [-1.3, 1.2, 0.9, '#bcd4ff'], [1.3, 1.3, 0.9, '#bcd4ff'], [2.6, 0.4, 0.8, '#bcd4ff'], [-2.4, -0.6, 0.8, '#bcd4ff'], [0.4, -1.7, 0.8, '#bcd4ff'], [1.6, -1.2, 0.7, '#bcd4ff']],
+        lines: [],
+        data: { type: 'Жұлдыз шоғыры',
+          rows: [['Басқа атауы', 'Плеяда'], ['Латынша', 'Pleiades'], ['Қашықтығы', '≈ 440 жарық жылы'], ['Жасы', '≈ 100 млн жыл'], ['Көзбен көрінетіні', '6–9 жұлдыз']],
+          fact: 'Үркер — қазақ халқына ежелден таныс жұлдыз шоғыры. Ол жас әрі ыстық көк жұлдыздардан тұрады, оларды қоршаған шаң бұлты көгілдір түспен жарқырайды.' } }
+    );
+
+    const MOON_CARDS = {
+      moon: { n: 'Ай', c: '#dddddd', type: 'Жердің табиғи серігі',
+        rows: [['Диаметрі', '3 474 км'], ['Жерден қашықтығы', '≈ 384 400 км'], ['Айналу кезеңі', '≈ 27,3 тәулік'], ['Температурасы', '−170 … +120 °C'], ['Тартылыс күші', 'Жердікінің 1/6']],
+        fact: 'Айға 1969 жылы алғаш рет адам аяқ басты. Ай Жерге әрқашан бір жағымен қарайды, сондықтан оның арғы бетін Жерден көру мүмкін емес.' },
+      io: { n: 'Ио', c: '#e6d27a', type: 'Юпитердің серігі',
+        rows: [['Диаметрі', '3 643 км'], ['Юпитерден қашықтығы', '≈ 421 700 км'], ['Айналу кезеңі', '≈ 1,8 тәулік'], ['Беті', 'Күкіртті, сары']],
+        fact: 'Ио — Күн жүйесіндегі ең белсенді жанартаулы дене: онда жүздеген жанартау бар. Юпитердің тартылысы оның ішін қыздырып тұрады.' },
+      europa: { n: 'Европа', c: '#d9cdb8', type: 'Юпитердің серігі',
+        rows: [['Диаметрі', '3 122 км'], ['Юпитерден қашықтығы', '≈ 671 000 км'], ['Айналу кезеңі', '≈ 3,6 тәулік'], ['Беті', 'Мұзды']],
+        fact: 'Европаның мұз қыртысының астында мұхит бар деп есептеледі. Сондықтан ғалымдар онда өмір болуы мүмкін бе деп зерттейді.' },
+      ganymede: { n: 'Ганимед', c: '#a89d90', type: 'Юпитердің серігі',
+        rows: [['Диаметрі', '5 268 км'], ['Юпитерден қашықтығы', '≈ 1 070 000 км'], ['Айналу кезеңі', '≈ 7,2 тәулік'], ['Ерекшелігі', 'Ең үлкен серік']],
+        fact: 'Ганимед — Күн жүйесіндегі ең үлкен серік, диаметрі жағынан тіпті Меркурийден де үлкен.' },
+      callisto: { n: 'Каллисто', c: '#7a7168', type: 'Юпитердің серігі',
+        rows: [['Диаметрі', '4 821 км'], ['Юпитерден қашықтығы', '≈ 1 883 000 км'], ['Айналу кезеңі', '≈ 16,7 тәулік'], ['Беті', 'Кратерлі']],
+        fact: 'Каллистоның беті кратерлерге толы. Ол Күн жүйесіндегі ең көне беттердің бірі болып саналады.' }
+    };
+
+    const FOLK = { n: 'Халықтық астрономия', c: '#ffcf6a', type: 'Қазақ халқы және аспан',
+      rows: [['Темірқазық', 'Полярлық жұлдыз'], ['Жетіқарақшы', 'Үлкен Аю'], ['Үркер', 'Плеяда шоғыры'], ['Таңшолпан', 'Таңғы Шолпан'], ['Құс жолы', 'Біздің галактика']],
+      fact: 'Көшпенділер Темірқазыққа қарап жол тауып, бағытты анықтаған. Аңыз бойынша, Темірқазыққа екі ат байлаулы, ал Жетіқарақшы оларды ұрлағысы келіп, айнала жүреді.' };
+
+    const DIAM = { 'Меркурий': 4879, 'Шолпан': 12104, 'Жер': 12742, 'Марс': 6779, 'Юпитер': 139820, 'Сатурн': 116460, 'Уран': 50724, 'Нептун': 49244 };
+    const ABL = { 'Меркурий': 'Меркурийден', 'Шолпан': 'Шолпаннан', 'Жер': 'Жерден', 'Марс': 'Марстан', 'Юпитер': 'Юпитерден', 'Сатурн': 'Сатурннан', 'Уран': 'Ураннан', 'Нептун': 'Нептуннан' };
 
     const msg = document.getElementById('msg');
     function showMessage(text) {
@@ -703,7 +756,7 @@
       bad() { this.tone(220, 0.35, 'sawtooth', 0.07); }
     };
 
-    let rigEl = null, camEl = null, infoBoard = null, menuBoard = null, quizBoard = null;
+    let rigEl = null, camEl = null, infoBoard = null, menuBoard = null, quizBoard = null, cmpBoard = null;
     let selected = null, tween = null, tmpV = null, tmpV2 = null;
     const orbiters = [];
     const spinners = [];
@@ -718,6 +771,7 @@
     }
 
     function closeInfo() {
+      if (tour.on) stopTour(false);
       releaseSelection();
       infoBoard.show(false);
       drawMenu();
@@ -767,8 +821,10 @@
       if (k >= 1) tween = null;
     }
 
-    function visit(body) {
+    function visit(body, auto) {
+      if (!auto && tour.on) stopTour(false);
       openInfo(body);
+      if (body.noFly) return;
       if (body.sky) {
         const W = new THREE.Vector3();
         body.rootEl.object3D.getWorldPosition(W);
@@ -863,10 +919,145 @@
         ctx.fillText(line, 50, y);
         y += 46;
       });
-      b.buttons = [
+      b.buttons = body.noFly ? [{ x: 50, y: 1040, w: 924, h: 100, text: 'Жабу', size: 40, fn: closeInfo }] : [
         { x: 50, y: 1040, w: 560, h: 100, text: body.sky ? 'Қарау' : 'Осында ұшу', size: 40, fill: '#1f4a8a', stroke: '#6aa7ff', fn: () => visit(body) },
         { x: 630, y: 1040, w: 344, h: 100, text: 'Жабу', size: 40, fn: closeInfo }
       ];
+      b.buttons.forEach(btn => drawButton(ctx, btn));
+      b.update();
+    }
+
+    const tour = { on: false, i: 0, timer: null };
+
+    function tourSeq() {
+      return bodies.concat([constBodies[0], constBodies[2], constBodies[1]]);
+    }
+
+    function speak(d) {
+      try {
+        if (!window.speechSynthesis || !state.music) return;
+        const v = speechSynthesis.getVoices().find(x => /^kk/i.test(x.lang));
+        if (!v) return;
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(d.n + '. ' + d.type + '. ' + d.fact);
+        u.voice = v;
+        u.lang = v.lang;
+        speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    function tourNext() {
+      if (!tour.on) return;
+      const seq = tourSeq();
+      if (tour.i >= seq.length) {
+        stopTour(true);
+        return;
+      }
+      const b = seq[tour.i++];
+      visit(b, true);
+      speak(b.data);
+      tour.timer = setTimeout(tourNext, 5000 + (b.data.n.length + b.data.type.length + b.data.fact.length) * 55);
+    }
+
+    function startTour() {
+      if (tour.on) {
+        stopTour(false);
+        return;
+      }
+      tour.on = true;
+      tour.i = 0;
+      quizBoard.show(false);
+      cmpBoard.show(false);
+      sound.blip();
+      drawMenu();
+      tourNext();
+    }
+
+    function stopTour(home) {
+      tour.on = false;
+      clearTimeout(tour.timer);
+      try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+      if (home) goHome();
+      drawMenu();
+    }
+
+    const cmp = { a: 2, b: 4 };
+
+    function openCompare() {
+      quizBoard.show(false);
+      cmpBoard.show(true);
+      drawCompare();
+      sound.blip();
+    }
+
+    function closeCompare() {
+      cmpBoard.show(false);
+    }
+
+    function drawCompare() {
+      const b = cmpBoard, ctx = b.ctx, W = b.cw, H = b.ch;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(8, 12, 30, 0.95)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#6aa7ff';
+      ctx.strokeRect(5, 5, W - 10, H - 10);
+      b.buttons = [{ x: W - 130, y: 30, w: 90, h: 70, text: '✕', size: 40, fn: closeCompare }];
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#6aa7ff';
+      ctx.font = 'bold 46px Arial, sans-serif';
+      ctx.fillText('Ғаламшарларды салыстыру', 50, 95);
+      ctx.fillStyle = '#9aa7c7';
+      ctx.font = '32px Arial, sans-serif';
+      ctx.fillText('Бірінші ғаламшар:', 50, 158);
+      ctx.fillText('Екінші ғаламшар:', 50, 383);
+      planets.forEach((p, i) => {
+        const bx = 50 + (i % 4) * 238, by = Math.floor(i / 4) * 78;
+        b.buttons.push({ x: bx, y: 178 + by, w: 226, h: 68, text: p.n, size: 28, fill: cmp.a === i ? p.c : '#1b2547',
+          color: cmp.a === i ? '#0b1026' : '#ffffff', stroke: p.c, fn: () => { cmp.a = i; drawCompare(); } });
+        b.buttons.push({ x: bx, y: 403 + by, w: 226, h: 68, text: p.n, size: 28, fill: cmp.b === i ? p.c : '#1b2547',
+          color: cmp.b === i ? '#0b1026' : '#ffffff', stroke: p.c, fn: () => { cmp.b = i; drawCompare(); } });
+      });
+      const A = planets[cmp.a], B = planets[cmp.b], top = 615;
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 36px Arial, sans-serif';
+      ctx.fillStyle = A.c;
+      ctx.fillText(A.n, 550, top);
+      ctx.fillStyle = B.c;
+      ctx.fillText(B.n, 840, top);
+      ctx.fillStyle = '#2a3354';
+      ctx.fillRect(50, top + 20, W - 100, 3);
+      for (let r = 0; r < 6; r++) {
+        const y = top + 75 + r * 60;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#8fa0c8';
+        ctx.font = '26px Arial, sans-serif';
+        ctx.fillText(A.rows[r][0], 50, y);
+        [[A, 550], [B, 840]].forEach(pair => {
+          let fs = 28;
+          ctx.font = 'bold ' + fs + 'px Arial, sans-serif';
+          while (ctx.measureText(pair[0].rows[r][1]).width > 270 && fs > 14) {
+            fs -= 2;
+            ctx.font = 'bold ' + fs + 'px Arial, sans-serif';
+          }
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.fillText(pair[0].rows[r][1], pair[1], y);
+        });
+      }
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffd36a';
+      ctx.font = 'bold 34px Arial, sans-serif';
+      let text;
+      if (cmp.a === cmp.b) {
+        text = 'Екі бірдей ғаламшар таңдалды. Басқасын таңдап көріңіз.';
+      } else {
+        const q = DIAM[A.n] / DIAM[B.n];
+        const x = q >= 1 ? q : 1 / q;
+        text = A.n + ' диаметрі бойынша ' + ABL[B.n] + ' ≈ ' + x.toFixed(1).replace('.', ',') + ' есе ' + (q >= 1 ? 'үлкен.' : 'кіші.');
+      }
+      wrapText(ctx, text, W - 100).forEach((line, i) => ctx.fillText(line, 50, top + 480 + i * 46));
       b.buttons.forEach(btn => drawButton(ctx, btn));
       b.update();
     }
@@ -880,47 +1071,61 @@
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#3a4a85';
       ctx.stroke();
-      ctx.fillStyle = '#9aa7c7';
-      ctx.font = 'bold 34px Arial, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('КҮН ЖҮЙЕСІ ЖӘНЕ ЖҰЛДЫЗДАР', W / 2, 62);
       b.buttons = [];
-      bodies.forEach((bd, i) => {
-        const on = selected === bd;
-        b.buttons.push({ x: 38 + i * 148, y: 92, w: 140, h: 90, text: bd.data.n, size: 28,
-          fill: on ? bd.data.c : '#1b2547', color: on ? '#0b1026' : '#ffffff', stroke: bd.data.c, fn: () => visit(bd) });
+      ['Ғаламшарлар', 'Аспан'].forEach((t, i) => {
+        const on = state.tab === i;
+        b.buttons.push({ x: 38 + i * 305, y: 24, w: 290, h: 74, text: t, size: 34, fill: on ? '#27508a' : '#1b2547',
+          stroke: on ? '#6aa7ff' : '#3a4a85', fn: () => { state.tab = i; drawMenu(); } });
       });
-      b.buttons.push({ x: 38, y: 215, w: 110, h: 90, text: '−', size: 56, fn: () => setTime(-1) });
-      b.buttons.push({ x: 532, y: 215, w: 110, h: 90, text: '+', size: 56, fn: () => setTime(1) });
-      b.buttons.push({ x: 700, y: 215, w: 662, h: 90, text: state.real ? 'Қашықтық: ШЫНАЙЫ' : 'Қашықтық: ыңғайлы', size: 34,
-        fill: state.real ? '#27508a' : '#1b2547', stroke: '#6aa7ff', fn: toggleReal });
-      constBodies.forEach((cb, i) => {
-        const on = selected === cb;
-        b.buttons.push({ x: 38 + i * 220, y: 385, w: 205, h: 90, text: cb.data.n, size: 30,
-          fill: on ? cb.data.c : '#1b2547', color: on ? '#0b1026' : '#ffffff', stroke: cb.data.c, fn: () => visit(cb) });
-      });
-      b.buttons.push({ x: 38, y: 505, w: 320, h: 90, text: 'Викторина', size: 38, fill: '#4a2a6a', stroke: '#b27cff', fn: startQuiz });
-      b.buttons.push({ x: 373, y: 505, w: 320, h: 90, text: 'Дыбыс: ' + (state.music ? 'қосулы' : 'өшірулі'), size: 36, fn: toggleSound });
-      b.buttons.push({ x: 708, y: 505, w: 320, h: 90, text: 'Сызықтар: ' + (state.lines ? 'қосулы' : 'өшірулі'), size: 36, fn: toggleLines });
-      b.buttons.push({ x: 1043, y: 505, w: 319, h: 90, text: 'Басына оралу', size: 36, fn: goHome });
+      if (state.tab === 0) {
+        bodies.forEach((bd, i) => {
+          const on = selected === bd;
+          b.buttons.push({ x: 38 + i * 148, y: 125, w: 140, h: 90, text: bd.data.n, size: 28,
+            fill: on ? bd.data.c : '#1b2547', color: on ? '#0b1026' : '#ffffff', stroke: bd.data.c, fn: () => visit(bd) });
+        });
+        b.buttons.push({ x: 38, y: 235, w: 110, h: 80, text: '−', size: 56, fn: () => setTime(-1) });
+        b.buttons.push({ x: 532, y: 235, w: 110, h: 80, text: '+', size: 56, fn: () => setTime(1) });
+        b.buttons.push({ x: 700, y: 235, w: 662, h: 80, text: state.real ? 'Қашықтық: ШЫНАЙЫ' : 'Қашықтық: ыңғайлы', size: 34,
+          fill: state.real ? '#27508a' : '#1b2547', stroke: '#6aa7ff', fn: toggleReal });
+        b.buttons.push({ x: 38, y: 345, w: 660, h: 90, text: tour.on ? 'Экскурсияны тоқтату' : 'Экскурсия (автоматты)', size: 38,
+          fill: tour.on ? '#7a2a2a' : '#1f4a8a', stroke: tour.on ? '#ff6b6b' : '#6aa7ff', fn: startTour });
+        b.buttons.push({ x: 718, y: 345, w: 644, h: 90, text: 'Ғаламшарларды салыстыру', size: 36, fn: openCompare });
+      } else {
+        constBodies.forEach((cb, i) => {
+          const on = selected === cb;
+          b.buttons.push({ x: 38 + (i % 5) * 265, y: 125 + Math.floor(i / 5) * 110, w: 250, h: 90, text: cb.data.n, size: 30,
+            fill: on ? cb.data.c : '#1b2547', color: on ? '#0b1026' : '#ffffff', stroke: cb.data.c, fn: () => visit(cb) });
+        });
+        b.buttons.push({ x: 38, y: 345, w: 660, h: 90, text: 'Сызықтар: ' + (state.lines ? 'қосулы' : 'өшірулі'), size: 38, fn: toggleLines });
+        b.buttons.push({ x: 718, y: 345, w: 644, h: 90, text: 'Халықтық астрономия', size: 38, fill: '#5a4416', stroke: '#ffcf6a', fn: () => visit(folkBody) });
+      }
+      b.buttons.push({ x: 38, y: 485, w: 440, h: 90, text: 'Викторина', size: 40, fill: '#4a2a6a', stroke: '#b27cff', fn: startQuiz });
+      b.buttons.push({ x: 490, y: 485, w: 440, h: 90, text: 'Дыбыс: ' + (state.music ? 'қосулы' : 'өшірулі'), size: 38, fn: toggleSound });
+      b.buttons.push({ x: 942, y: 485, w: 420, h: 90, text: 'Басына оралу', size: 38, fn: goHome });
       b.buttons.forEach(btn => drawButton(ctx, btn));
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 36px Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Уақыт: ' + (state.timeScale === 0 ? 'тоқтатылған' : '×' + state.timeScale), 337, 270);
-      ctx.fillStyle = '#9aa7c7';
-      ctx.font = 'bold 30px Arial, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('Шоқжұлдыздар:', 38, 365);
+      if (state.tab === 0) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 36px Arial, sans-serif';
+        ctx.fillText('Уақыт: ' + (state.timeScale === 0 ? 'тоқтатылған' : '×' + state.timeScale), 337, 287);
+      }
       ctx.fillStyle = '#6b7799';
       ctx.font = '26px Arial, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('Жұлдыздар аспанда орналасқан: айналаңызға қараңыз да, жұлдызды басыңыз', W / 2, 640);
-      ctx.fillText('Ғаламшарлар өлшемі үлкейтілген · VR: сол джойстик — жүру, оң джойстик — бұрылу', W / 2, 685);
+      ctx.fillText(state.tab === 0
+        ? 'Ғаламшарды, айды немесе Күнді басыңыз, не тізімнен таңдаңыз'
+        : 'Жұлдыздар аспанда: айналаңызға қарап, жұлдызды басыңыз', W / 2, 635);
+      ctx.fillText('Ғаламшарлар өлшемі үлкейтілген · VR: сол джойстик — жүру, оң джойстик — бұрылу', W / 2, 680);
       b.update();
     }
 
-    const quiz = { list: [], i: 0, score: 0, picked: -1, done: false, menu: true, theme: 0 };
+    const quiz = { list: [], i: 0, score: 0, picked: -1, done: false, menu: true, theme: 0, record: false };
+    const best = (() => {
+      try { return JSON.parse(localStorage.getItem('ksv_best') || '{}') || {}; } catch (e) { return {}; }
+    })();
+
+    function saveBest() {
+      try { localStorage.setItem('ksv_best', JSON.stringify(best)); } catch (e) {}
+    }
 
     function shuffle(a) {
       for (let i = a.length - 1; i > 0; i--) {
@@ -934,6 +1139,7 @@
 
     function startQuiz() {
       quiz.menu = true;
+      cmpBoard.show(false);
       quizBoard.show(true);
       drawQuiz();
       sound.blip();
@@ -948,6 +1154,7 @@
       quiz.picked = -1;
       quiz.done = false;
       quiz.menu = false;
+      quiz.record = false;
       drawQuiz();
       sound.blip();
     }
@@ -974,6 +1181,12 @@
         quiz.picked = -1;
       } else {
         quiz.done = true;
+        const prev = best[quiz.theme] || 0;
+        quiz.record = quiz.score > prev;
+        if (quiz.record) {
+          best[quiz.theme] = quiz.score;
+          saveBest();
+        }
       }
       drawQuiz();
     }
@@ -1002,7 +1215,7 @@
           ctx.fillStyle = '#8fa0c8';
           ctx.font = '30px Arial, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(z.desc, W / 2, y + 138);
+          ctx.fillText(z.desc + (best[i] !== undefined ? '  ·  Үздік: ' + best[i] + ' / 10' : ''), W / 2, y + 138);
         });
         ctx.fillStyle = '#6b7799';
         ctx.font = '30px Arial, sans-serif';
@@ -1012,14 +1225,17 @@
         const n = quiz.list.length;
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 80px Arial, sans-serif';
-        ctx.fillText('Нәтиже: ' + quiz.score + ' / ' + n, 50, 330);
+        ctx.fillText('Нәтиже: ' + quiz.score + ' / ' + n, 50, 300);
+        ctx.fillStyle = quiz.record ? '#5fe08a' : '#9aa7c7';
+        ctx.font = 'bold 38px Arial, sans-serif';
+        ctx.fillText(quiz.record ? 'Жаңа рекорд!' : 'Үздік нәтиже: ' + (best[quiz.theme] || 0) + ' / ' + n, 50, 370);
         const text = quiz.score >= n - 1 ? 'Тамаша! Сен нағыз ғарыш білгірісің.'
           : quiz.score >= n - 3 ? 'Жақсы! Мінсіз нәтижеге сәл-ақ қалды.'
           : quiz.score >= n / 2 ? 'Жаман емес, бірақ тағы бір рет байқап көр.'
           : 'Ғаламшарлар мен жұлдыздар туралы көбірек біліп, қайта көр.';
         ctx.fillStyle = '#ffd36a';
         ctx.font = '42px Arial, sans-serif';
-        wrapText(ctx, text, W - 100).forEach((line, i) => ctx.fillText(line, 50, 430 + i * 56));
+        wrapText(ctx, text, W - 100).forEach((line, i) => ctx.fillText(line, 50, 460 + i * 56));
         b.buttons.push({ x: 100, y: 640, w: 824, h: 110, text: 'Қайтадан бастау', size: 44, fill: '#4a2a6a', stroke: '#b27cff', fn: () => beginQuiz(quiz.theme) });
         b.buttons.push({ x: 100, y: 780, w: 824, h: 110, text: 'Басқа тақырып', size: 44, fill: '#1f4a8a', stroke: '#6aa7ff', fn: startQuiz });
         b.buttons.push({ x: 100, y: 920, w: 824, h: 110, text: 'Жабу', size: 44, fn: closeQuiz });
@@ -1062,6 +1278,7 @@
     }
 
     const constBodies = [];
+    let folkBody = null;
     const skyLineEls = [];
 
     function paintStar() {
@@ -1085,8 +1302,9 @@
     }
 
     function buildSky(scene, TEX) {
-      const K = 5.5, R = 300;
+      const R = 300;
       CONSTELLATIONS.forEach(c => {
+        const K = c.k || 5.5, SP = c.sp || 13, HR = c.hit || 10;
         const az = c.az * Math.PI / 180, ev = c.el * Math.PI / 180;
         const px = R * Math.sin(az) * Math.cos(ev), py = R * Math.sin(ev), pz = -R * Math.cos(az) * Math.cos(ev);
         let cx = 0, cy = 0, top = -1e9;
@@ -1123,14 +1341,14 @@
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({
             map: TEX.star, color: new THREE.Color(col), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false
           }));
-          sp.scale.set(13 * size, 13 * size, 1);
+          sp.scale.set(SP * size, SP * size, 1);
           se.setObject3D('mesh', sp);
           const hit = el('a-sphere', {
-            radius: 10, class: 'clickable', material: 'opacity: 0; transparent: true; depthWrite: false'
+            radius: HR, class: 'clickable', material: 'opacity: 0; transparent: true; depthWrite: false'
           }, se);
           if (card) {
             const sb = { data: card, rootEl: se, rec: null, sky: true };
-            const lb = el('a-entity', { position: '0 -' + (10 * size + 8).toFixed(1) + ' 0', 'look-at': '[camera]' }, se);
+            const lb = el('a-entity', { position: '0 -' + (SP * 0.8 * size + 8).toFixed(1) + ' 0', 'look-at': '[camera]' }, se);
             lb.setObject3D('mesh', makeLabel(card.n, 50, 10, col));
             bindInteraction(hit, sb);
           } else {
@@ -1138,6 +1356,7 @@
           }
         });
       });
+      folkBody = { data: FOLK, rootEl: el('a-entity', {}, scene), rec: null, sky: true, noFly: true };
     }
 
     function registerComponents() {
@@ -1271,6 +1490,13 @@
           new THREE.SphereGeometry(m.s, 20, 14),
           new THREE.MeshStandardMaterial({ map: TEX.moon, color: m.c, roughness: 1 })
         ));
+        const mc = MOON_CARDS[m.k];
+        if (mc) {
+          const mh = el('a-sphere', {
+            radius: Math.max(m.s * 3, 0.13), class: 'clickable', material: 'opacity: 0; transparent: true; depthWrite: false'
+          }, me);
+          bindInteraction(mh, { data: mc, rootEl: me, rec: null, dist: 0.9 });
+        }
         spinners.push({ obj: mp.object3D, period: m.t });
       });
 
@@ -1334,6 +1560,7 @@
 
       infoBoard = new Board(rigEl, 1024, 1180, 1.4, { position: '-1.45 1.55 -2.3', rotation: '0 32 0', visible: 'false' });
       quizBoard = new Board(rigEl, 1024, 1200, 1.4, { position: '1.45 1.55 -2.3', rotation: '0 -32 0', visible: 'false' });
+      cmpBoard = new Board(rigEl, 1024, 1200, 1.4, { position: '1.45 1.55 -2.3', rotation: '0 -32 0', visible: 'false' });
       menuBoard = new Board(rigEl, 1400, 720, 1.6, { position: '0 0.95 -1.35', rotation: '-45 0 0', class: 'clickable' });
 
       const system = el('a-entity', { position: '0 1.5 -11' }, scene);
@@ -1379,6 +1606,8 @@
         else if (k === 'q') startQuiz();
         else if (k === 'r') toggleReal();
         else if (k === 'l') toggleLines();
+        else if (k === 't') startTour();
+        else if (k === 'p') openCompare();
         else if (k === '+' || k === '=') setTime(1);
         else if (k === '-') setTime(-1);
         else if (k === 'escape') closeInfo();
