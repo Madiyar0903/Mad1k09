@@ -2028,5 +2028,489 @@
     }
     loadAFrame(0);
   </script>
+  <script>
+/* Күн жүйесі VR — толықтыру: зымыран, сапалы ғаламшарлар, әсем беттер.
+   index.html ішіндегі негізгі <script>-тен КЕЙІН қосылады. */
+(() => {
+  'use strict';
+
+  /* ---------- 1. Quest-те анық сурет ---------- */
+  const _el = el;
+  el = function (tag, attrs, parent) {
+    if (tag === 'a-scene') attrs.renderer = 'antialias: true; foveationLevel: 0.3';
+    return _el(tag, attrs, parent);
+  };
+
+  /* ---------- 2. HD ғаламшарлар (фонда, қатпай салынады) ---------- */
+  const W = 1024, H = 512;
+  const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+
+  function paintSlow(fn, done) {
+    const c = makeCanvas(W, H), ctx = c.getContext('2d');
+    const img = ctx.createImageData(W, H), d = img.data;
+    let j = 0;
+    (function chunk() {
+      const t0 = performance.now();
+      while (j < H && performance.now() - t0 < 5) {
+        const lat = (0.5 - (j + 0.5) / H) * Math.PI, py = Math.sin(lat), cl = Math.cos(lat);
+        for (let i = 0; i < W; i++) {
+          const lon = (i + 0.5) / W * TAU;
+          const col = fn(cl * Math.cos(lon), py, cl * Math.sin(lon), lat, lon);
+          const k = (j * W + i) * 4;
+          d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2];
+          d[k + 3] = col.length > 3 ? col[3] : 255;
+        }
+        j++;
+      }
+      if (j < H) setTimeout(chunk, 12);
+      else { ctx.putImageData(img, 0, 0); done(c); }
+    })();
+  }
+
+  const rock = (seed, stops) => (x, y, z) =>
+    ramp(stops, fbm(x * 3 + seed, y * 3 + seed, z * 3 + seed, 6) * 1.5 - 0.25 +
+      (fbm(x * 24, y * 24, z * 24, 2) - 0.5) * 0.3);
+
+  const bands = (seed, freq, stops, warp, detail) => (x, y, z, lat) => {
+    const turb = fbm(x * 2.5 + seed, y * 6 + seed, z * 2.5 + seed, 5) - 0.5;
+    const fine = fbm(x * 9 + seed, y * 30 + seed, z * 9 + seed, 4) - 0.5;
+    return ramp(stops, 0.5 + 0.5 * Math.sin(lat * freq + turb * warp) + fine * detail * 1.5);
+  };
+
+  const HD = {
+    mercury: { fn: rock(3, [[0, 80, 75, 72], [0.5, 140, 133, 125], [1, 198, 190, 180]]), after: c => addCraters(c, 450, 3) },
+    moon: {
+      fn: (x, y, z) => {
+        const base = rock(5, [[0, 105, 102, 98], [0.5, 160, 156, 150], [1, 214, 210, 202]])(x, y, z);
+        const sea = smooth(0.52, 0.62, fbm(x * 1.6 + 8, y * 1.6 + 8, z * 1.6 + 8, 4));
+        return mix(base, [78, 78, 84], sea * 0.7);
+      },
+      after: c => addCraters(c, 350, 5)
+    },
+    venus: {
+      fn: (x, y, z) => {
+        const w = fbm(x * 3, y * 3, z * 3, 4) * 2.2;
+        const n = fbm(x * 1.5 + w, y * 5 + w, z * 1.5, 6);
+        return ramp([[0, 160, 108, 52], [0.5, 224, 180, 108], [1, 250, 232, 186]], n * 1.35);
+      }
+    },
+    earth: {
+      fn: (x, y, z, lat) => {
+        const h = fbm(x * 1.7 + 11, y * 1.7 + 11, z * 1.7 + 11, 8);
+        const pole = Math.abs(lat) / (Math.PI / 2);
+        if (pole + (fbm(x * 6, y * 6, z * 6, 4) - 0.5) * 0.12 > 0.87) return [238, 244, 250];
+        if (h < 0.5) return ramp([[0, 6, 20, 68], [0.7, 14, 54, 130], [0.93, 28, 96, 165], [1, 70, 165, 190]], h / 0.5);
+        const dry = fbm(x * 2.4 + 40, y * 2.4 + 40, z * 2.4 + 40, 5);
+        const col = ramp([[0, 38, 105, 48], [0.45, 100, 140, 60], [0.7, 185, 160, 100], [1, 120, 100, 82]],
+          0.2 + dry * 0.6 + (h - 0.5) * 0.9);
+        const k = 0.85 + fbm(x * 30, y * 30, z * 30, 3) * 0.3;
+        return [col[0] * k, col[1] * k, col[2] * k];
+      }
+    },
+    clouds: {
+      fn: (x, y, z) => {
+        const w = fbm(x * 3 + 7, y * 3 + 7, z * 3 + 7, 3) * 1.5;
+        const n = fbm(x * 2.2 + 50 + w, y * 3.5 + 50, z * 2.2 + 50 + w, 6);
+        return [255, 255, 255, smooth(0.5, 0.75, n) * 230];
+      }
+    },
+    mars: {
+      fn: (x, y, z, lat, lon) => {
+        const n = fbm(x * 2.6 + 21, y * 2.6 + 21, z * 2.6 + 21, 7);
+        const d = fbm(x * 18 + 5, y * 18 + 5, z * 18 + 5, 3);
+        let col = ramp([[0, 112, 48, 28], [0.5, 178, 90, 50], [1, 224, 152, 100]], n * 1.35 - 0.12 + (d - 0.5) * 0.3);
+        const canyon = Math.exp(-Math.pow((lat + 0.17 + (fbm(x * 8, y * 8, z * 8, 3) - 0.5) * 0.18) / 0.022, 2)) *
+          smooth(0.9, 1.4, lon) * (1 - smooth(2.4, 2.9, lon));
+        col = mix(col, [82, 34, 22], canyon * 0.8);
+        const pole = Math.abs(lat) / (Math.PI / 2);
+        if (pole > 0.9) col = mix(col, [242, 240, 245], smooth(0.91, 0.95, pole + (d - 0.5) * 0.08));
+        return col;
+      },
+      after: c => addCraters(c, 90, 8)
+    },
+    jupiter: {
+      fn: bands(7, 16, [[0, 140, 95, 65], [0.25, 192, 140, 100], [0.5, 238, 218, 188], [0.75, 202, 150, 105], [1, 112, 72, 52]], 4, 0.3),
+      after: c => { addSpot(c, 0.30, 0.62, 118, 62, '235,215,190', 0.6); addSpot(c, 0.30, 0.62, 100, 50, '178,66,42', 0.95); }
+    },
+    saturn: { fn: bands(17, 14, [[0, 165, 135, 90], [0.4, 222, 198, 148], [0.7, 242, 226, 186], [1, 202, 172, 122]], 2.2, 0.14) },
+    uranus: { fn: bands(11, 7, [[0, 132, 200, 208], [0.5, 160, 222, 228], [1, 188, 238, 242]], 1.5, 0.1) },
+    neptune: {
+      fn: bands(13, 9, [[0, 20, 40, 140], [0.5, 45, 85, 210], [1, 98, 155, 242]], 3, 0.2),
+      after: c => { addSpot(c, 0.6, 0.58, 120, 68, '15,25,90', 0.65); addSpot(c, 0.62, 0.52, 60, 12, '230,240,255', 0.6); }
+    }
+  };
+
+  // Нақты фотосуреттер index.html жанында жатса, солар қолданылады (Solar System Scope, CC BY 4.0)
+  const PHOTO = {
+    mercury: '2k_mercury.jpg', venus: '2k_venus_atmosphere.jpg', earth: '2k_earth_daymap.jpg', mars: '2k_mars.jpg',
+    jupiter: '2k_jupiter.jpg', saturn: '2k_saturn.jpg', uranus: '2k_uranus.jpg', neptune: '2k_neptune.jpg', moon: '2k_moon.jpg'
+  };
+
+  function swapTexture(kind, tex) {
+    const old = TEXref[kind];
+    sceneRef.object3D.traverse(o => {
+      if (o.material && o.material.map === old) { o.material.map = tex; o.material.needsUpdate = true; }
+    });
+    TEXref[kind] = tex;
+  }
+
+  function upgradeTextures() {
+    const queue = Object.keys(HD);
+    (function next() {
+      const kind = queue.shift();
+      if (!kind) return;
+      const procedural = () => paintSlow(HD[kind].fn, c => {
+        if (HD[kind].after) HD[kind].after(c);
+        swapTexture(kind, mkTex(c));
+        next();
+      });
+      if (!PHOTO[kind]) return procedural();
+      new THREE.TextureLoader().load(PHOTO[kind], t => {
+        if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 8;
+        swapTexture(kind, t);
+        next();
+      }, undefined, procedural);
+    })();
+  }
+
+  /* ---------- 3. Атмосфера жарқылы ---------- */
+  const ATMO = { venus: 0xffd28a, earth: 0x4da6ff, mars: 0xff8a60, jupiter: 0xe8c090, saturn: 0xf0dca0, uranus: 0x9ff0f5, neptune: 0x5f8cff };
+
+  function addAtmospheres() {
+    bodies.forEach(b => {
+      const color = ATMO[b.data.kind];
+      if (!color) return;
+      b.rootEl.object3D.add(new THREE.Mesh(
+        new THREE.SphereGeometry(b.data.s * 1.08, 64, 48),
+        new THREE.ShaderMaterial({
+          uniforms: { c: { value: new THREE.Color(color) } },
+          vertexShader: 'varying vec3 n; varying vec3 v; void main(){ n = normalize(normalMatrix * normal);' +
+            'vec4 m = modelViewMatrix * vec4(position, 1.0); v = -m.xyz; gl_Position = projectionMatrix * m; }',
+          fragmentShader: 'uniform vec3 c; varying vec3 n; varying vec3 v; void main(){' +
+            'float d = abs(dot(normalize(n), normalize(v)));' +
+            'float a = pow(1.0 - d, 2.5) * smoothstep(0.0, 0.35, d) * 2.2; gl_FragColor = vec4(c, a); }',
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+        })
+      ));
+    });
+  }
+
+  /* ---------- 4. Сапалы бет: топырақ, таулар, ұсақ тастар, бұлттар ---------- */
+  groundTex = function (n, p) {
+    if (groundCache[n]) return groundCache[n];
+    const S = 768, c = makeCanvas(S, S), ctx = c.getContext('2d');
+    const img = ctx.createImageData(S, S), d = img.data;
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const u = i / S, v = j / S;
+      const t = p.gas ? pfbm(u * 2, v * 14, 2, 14, 5) * 1.3 - 0.1
+        : pfbm(u * 8, v * 8, 8, 8, 5) * 1.5 - 0.25 + (pfbm(u * 96, v * 96, 96, 96, 2) - 0.5) * 0.45;
+      const col = ramp(p.ground, t), k = (j * S + i) * 4;
+      d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    if (p.smallCraters) addCraters(c, 140, p.seed);
+    const t = mkTex(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    groundCache[n] = t;
+    return t;
+  };
+
+  const _makeHeight = makeHeight;
+  makeHeight = function (p) {
+    const base = _makeHeight(p);
+    if (p.gas) return base;
+    return (x, z) => {
+      const far = smooth(160, 420, Math.hypot(x, z));
+      if (!far) return base(x, z);
+      const m = fbm(x * 0.018 + p.seed, 1.7, z * 0.018 + p.seed, 4);
+      return base(x, z) + far * m * m * (p.amp || 5) * 11;
+    };
+  };
+
+  function addDetails(group, p) {
+    const rr = rng(p.seed * 13 + 3);
+    if (p.gas) {
+      const mid = p.ground[1];
+      const color = new THREE.Color('rgb(' + mid[1] + ',' + mid[2] + ',' + mid[3] + ')');
+      for (let i = 0; i < 140; i++) {
+        const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEXref.star, color: color, transparent: true, opacity: 0.45, depthWrite: false }));
+        const a = rr() * TAU, dd = 45 + rr() * 380, size = 30 + rr() * 80;
+        s.position.set(Math.cos(a) * dd, 1 + rr() * rr() * 45, Math.sin(a) * dd);
+        s.scale.set(size, size * 0.35, 1);
+        group.add(s);
+      }
+      return;
+    }
+    const grass = !!p.trees, N = 2500;
+    const geo = grass ? new THREE.ConeGeometry(0.5, 2.5, 4) : new THREE.IcosahedronGeometry(1, 0);
+    const mesh = new THREE.InstancedMesh(geo,
+      new THREE.MeshStandardMaterial({ color: grass ? 0x4f9a3a : (p.rock || 0x777777), roughness: 1, flatShading: true }), N);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    const pos = new THREE.Vector3(), sc = new THREE.Vector3();
+    for (let i = 0; i < N; i++) {
+      const a = rr() * TAU, dd = 1.5 + Math.sqrt(rr()) * 45, x = Math.cos(a) * dd, z = Math.sin(a) * dd;
+      const s = grass ? 0.05 + rr() * 0.08 : 0.02 + rr() * rr() * 0.14;
+      q.setFromEuler(e.set(grass ? 0 : rr() * 3, rr() * 6, 0));
+      pos.set(x, surf.h(x, z) + (grass ? s : 0), z);
+      sc.set(s, s * 0.8, s);
+      m4.compose(pos, q, sc);
+      mesh.setMatrixAt(i, m4);
+    }
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    surf.disp.push(geo);
+  }
+
+  /* ---------- 5. Зымыран ---------- */
+  function makeRocket() {
+    const g = new THREE.Group();
+    const mat = (color, glow) => new THREE.MeshStandardMaterial({ color: color, roughness: 0.45, metalness: 0.2, emissive: color, emissiveIntensity: glow || 0.18 });
+    const add = (geo, m, x, y, z) => {
+      const o = new THREE.Mesh(geo, m);
+      o.position.set(x, y, z);
+      g.add(o);
+      return o;
+    };
+    const white = mat(0xe8ecf2), red = mat(0xd8342c), blue = mat(0x00afca, 0.35), dark = mat(0x333844);
+    add(new THREE.CylinderGeometry(0.14, 0.16, 0.55, 32), white, 0, 0.45, 0);
+    add(new THREE.ConeGeometry(0.14, 0.28, 32), red, 0, 0.865, 0);
+    add(new THREE.CylinderGeometry(0.153, 0.156, 0.07, 32), blue, 0, 0.3, 0);
+    add(new THREE.CylinderGeometry(0.08, 0.12, 0.09, 24), dark, 0, 0.13, 0);
+    add(new THREE.SphereGeometry(0.055, 20, 14), blue, 0, 0.55, 0.12);
+    add(new THREE.TorusGeometry(0.058, 0.012, 10, 28), dark, 0, 0.55, 0.155);
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      add(new THREE.BoxGeometry(0.15, 0.22, 0.02), red, Math.cos(a) * 0.19, 0.22, -Math.sin(a) * 0.19).rotation.y = a;
+    }
+    const flame = new THREE.Group();
+    [[0.09, 0.38, 0xff7a1a], [0.05, 0.25, 0xffe36a]].forEach(f => {
+      const o = new THREE.Mesh(new THREE.ConeGeometry(f[0], f[1], 20),
+        new THREE.MeshBasicMaterial({ color: f[2], transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
+      o.rotation.x = Math.PI;
+      o.position.y = 0.09 - f[1] / 2;
+      flame.add(o);
+    });
+    flame.visible = false;
+    g.add(flame);
+    return { group: g, flame: flame };
+  }
+
+  function placeRocket(parent, position, scale) {
+    const root = el('a-entity', { position: position }, parent);
+    const holder = el('a-entity', { scale: scale + ' ' + scale + ' ' + scale }, root);
+    const r = makeRocket();
+    const mount = el('a-entity', {}, holder);
+    mount.setObject3D('mesh', r.group);
+    const text = el('a-entity', { position: '0 1.17 0', 'look-at': '[camera]' }, holder);
+    text.setObject3D('mesh', makeLabel('Зымыран — басыңыз', 0.75, 0.13, '#ffd36a'));
+    const hit = el('a-box', { position: '0 0.55 0', width: 0.55, height: 1.1, depth: 0.55, class: 'clickable',
+      material: 'opacity: 0; transparent: true; depthWrite: false' }, holder);
+    const rocket = { root: root, hit: hit, group: r.group, flame: r.flame };
+    hit.addEventListener('click', () => openRocket(rocket));
+    return rocket;
+  }
+
+  let spaceRocket = null, surfRocket = null, board = null, open = false, flight = null;
+  const pick = { name: 'Марс' };
+  const TARGETS = ['Меркурий', 'Шолпан', 'Жер', 'Марс', 'Юпитер', 'Сатурн', 'Уран', 'Нептун', 'Ай'];
+
+  function showSpaceRocket(v) {
+    if (!spaceRocket) return;
+    spaceRocket.root.setAttribute('visible', v);
+    spaceRocket.hit.classList.toggle('clickable', v);
+  }
+
+  function placeBoard() {
+    const cam = camEl.object3D, yaw = cam.rotation.y;
+    board.el.object3D.position.set(cam.position.x - Math.sin(yaw) * 2, 1.55, cam.position.z - Math.cos(yaw) * 2);
+    board.el.object3D.rotation.set(0, yaw, 0);
+  }
+
+  let current = null;
+  function openRocket(rocket) {
+    if (flight || surf.busy) return;
+    if (tour.on) stopTour(false);
+    current = rocket || (surf.on ? surfRocket : spaceRocket);
+    if (!surf.on) closeInfo();
+    quizBoard.show(false);
+    cmpBoard.show(false);
+    menuBoard.show(false);
+    landBoard.show(false);
+    open = true;
+    placeBoard();
+    drawRocket();
+    board.show(true);
+    sound.blip();
+  }
+
+  function closeRocket() {
+    if (!open || flight) return;
+    open = false;
+    board.show(false);
+    if (surf.on) landBoard.show(true);
+    else menuBoard.show(true);
+  }
+
+  function drawRocket(countText) {
+    const ctx = board.ctx, Wd = board.cw, Hd = board.ch;
+    ctx.clearRect(0, 0, Wd, Hd);
+    ctx.fillStyle = 'rgba(8, 12, 30, 0.96)';
+    ctx.fillRect(0, 0, Wd, Hd);
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#ffb347';
+    ctx.strokeRect(5, 5, Wd - 10, Hd - 10);
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'center';
+    board.buttons = [];
+    if (countText) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold ' + (countText.length > 2 ? 100 : 300) + 'px Arial, sans-serif';
+      ctx.fillText(countText, Wd / 2, 600);
+      ctx.fillStyle = '#ffd36a';
+      ctx.font = '48px Arial, sans-serif';
+      ctx.fillText('Бағыт: ' + pick.name, Wd / 2, 760);
+      board.update();
+      return;
+    }
+    ctx.fillStyle = '#ffb347';
+    ctx.font = 'bold 58px Arial, sans-serif';
+    ctx.fillText('Зымыран: қайда ұшамыз?', Wd / 2, 110);
+    TARGETS.forEach((n, i) => {
+      const on = pick.name === n;
+      board.buttons.push({ x: 50 + (i % 3) * 312, y: 170 + Math.floor(i / 3) * 130, w: 300, h: 110, text: n, size: 38,
+        fill: on ? SURF[n].c : '#1b2547', color: on ? '#0b1026' : '#ffffff', stroke: SURF[n].c,
+        fn: () => { pick.name = n; drawRocket(); sound.blip(); } });
+    });
+    ctx.fillStyle = '#9aa7c7';
+    ctx.font = '36px Arial, sans-serif';
+    ctx.fillText('Таңдалды: ' + pick.name + '. Қалай барамыз?', Wd / 2, 620);
+    board.buttons.push({ x: 50, y: 660, w: 924, h: 120, text: pick.name === 'Ай' ? '1) Ғарыштан қарау (Жер маңы)' : '1) Ғарыштан қарау (жанына ұшу)',
+      size: 42, fill: '#1f4a8a', stroke: '#6aa7ff', fn: () => launch('orbit') });
+    board.buttons.push({ x: 50, y: 800, w: 924, h: 120, text: '2) Бетіне қону', size: 42, fill: '#1f6b3a', stroke: '#5fe08a', fn: () => launch('land') });
+    if (surf.on) board.buttons.push({ x: 50, y: 940, w: 924, h: 100, text: 'Күн жүйесіне оралу', size: 40, fill: '#5a4416', stroke: '#ffcf6a', fn: () => launch('home') });
+    board.buttons.push({ x: 262, y: 1065, w: 500, h: 95, text: 'Жабу', size: 40, fn: closeRocket });
+    board.buttons.forEach(b => drawButton(ctx, b));
+    board.update();
+  }
+
+  function launch(mode) {
+    if (flight || surf.busy) return;
+    surf.busy = true;
+    flight = { t: 0, mode: mode, name: pick.name, rocket: current, step: '', leaving: false };
+    flight.rocket.flame.visible = true;
+  }
+
+  function exitSurfaceNow() {
+    const rig = rigEl.object3D, s = surf.save;
+    if (surf.el && surf.el.parentNode) surf.el.parentNode.removeChild(surf.el);
+    surf.disp.forEach(o => o.dispose && o.dispose());
+    surf.disp = []; surf.el = null; surf.sky = null; surf.spin = null; surfRocket = null;
+    sceneRef.object3D.fog = null;
+    landHide.forEach(e => e.setAttribute('visible', true));
+    constBodies.forEach(c => c.rootEl.setAttribute('visible', true));
+    rig.position.set(s.x, s.y, s.z);
+    rig.rotation.y = s.ry;
+    camEl.object3D.position.copy(s.cam);
+    surf.on = false; surf.jy = 0; surf.vy = 0;
+    landBoard.show(false);
+    menuBoard.show(true);
+    drawMenu();
+  }
+
+  function arrive(f) {
+    f.rocket.flame.visible = false;
+    f.rocket.group.position.set(0, 0, 0);
+    open = false;
+    board.show(false);
+    flight = null;
+    if (surf.on) exitSurfaceNow();
+    else menuBoard.show(true);
+    surf.busy = false;
+    if (f.mode === 'land') {
+      enterSurface(f.name, SURF[f.name]);
+    } else if (f.mode === 'orbit') {
+      const target = f.name === 'Ай' ? 'Жер' : f.name;
+      visit(bodies.find(b => b.data.n === target));
+    } else {
+      goHome();
+    }
+  }
+
+  function flightTick(dt) {
+    const f = flight;
+    if (!f) return;
+    f.t += Math.min(dt, 80);
+    const step = f.t < 3000 ? String(3 - Math.floor(f.t / 1000)) : 'Ұштық!';
+    if (step !== f.step) {
+      f.step = step;
+      drawRocket(step);
+      sound.tone(f.t < 3000 ? 440 : 880, 0.3, 'triangle', 0.12);
+    }
+    const g = f.rocket.group, up = Math.max(0, f.t - 3000) / 1000;
+    g.position.set(Math.sin(f.t * 0.09) * 0.006, up * up * 0.9, 0);
+    f.rocket.flame.scale.set(1, 0.8 + Math.random() * 0.5 + up * 0.5, 1);
+    if (f.t > 4500 && !f.leaving) {
+      f.leaving = true;
+      fadeTo(() => arrive(f));
+    }
+  }
+
+  /* ---------- 6. Негізгі кодқа қосу ---------- */
+  const _register = registerComponents;
+  registerComponents = function () {
+    _register();
+    AFRAME.registerComponent('rocket-flight', { tick: function (t, dt) { flightTick(dt); } });
+  };
+
+  const _buildSurface = buildSurface;
+  buildSurface = function (n, p) {
+    const g = _buildSurface(n, p);
+    addDetails(g.object3D, p);
+    surfRocket = placeRocket(g, '3.5 ' + surf.h(3.5, -4.5).toFixed(2) + ' -4.5', 2.8);
+    return g;
+  };
+
+  const _enterSurface = enterSurface;
+  enterSurface = function (n, p) {
+    open = false;
+    if (board) board.show(false);
+    _enterSurface(n, p);
+    showSpaceRocket(false);
+  };
+
+  const _drawMenu = drawMenu;
+  drawMenu = function () {
+    _drawMenu();
+    showSpaceRocket(!surf.on);
+  };
+
+  const _openInfo = openInfo;
+  openInfo = function (body) {
+    if (flight) return;
+    closeRocket();
+    _openInfo(body);
+  };
+
+  const _init = init;
+  init = function () {
+    _init();
+    el('a-entity', { 'rocket-flight': '' }, sceneRef);
+    spaceRocket = placeRocket(rigEl, '1.25 0.45 -1', 0.8);
+    board = new Board(rigEl, 1024, 1200, 1.4, { position: '0 1.55 -2', visible: 'false' });
+    window.addEventListener('keydown', e => {
+      if (!e.repeat && e.code === 'KeyZ') { if (open) closeRocket(); else openRocket(); }
+    });
+    const ready = () => {
+      if (sceneRef.renderer && sceneRef.renderer.xr.setFramebufferScaleFactor) sceneRef.renderer.xr.setFramebufferScaleFactor(1.2);
+      addAtmospheres();
+      upgradeTextures();
+    };
+    if (sceneRef.hasLoaded) ready();
+    else sceneRef.addEventListener('loaded', ready);
+  };
+})();
+  </script>
 </body>
 </html>
