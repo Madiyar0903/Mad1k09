@@ -8,13 +8,11 @@
     html, body { margin: 0; background: #02030a; color: #fff; font: 16px sans-serif; }
     #msg { position: fixed; left: 0; right: 0; top: 0; padding: 12px; z-index: 9999; background: #5a1010; display: none; }
     #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #02030a; z-index: 9998; font-size: 22px; letter-spacing: 1px; transition: opacity .6s; }
-    #hint { position: fixed; left: 12px; bottom: 12px; z-index: 10; font-size: 13px; color: #8f9bbd; background: rgba(5,8,20,.6); padding: 8px 12px; border-radius: 8px; line-height: 1.5; pointer-events: none; }
   </style>
 </head>
 <body>
   <div id="msg"></div>
   <div id="loading">Ғарыш жүктелуде…</div>
-  <div id="hint">WASD — жүру · тінтуір — айналаға қарау · ғаламшарды, айды немесе жұлдызды басыңыз — ақпарат<br>0–8 — ғаламшарға ұшу · T — экскурсия · P — салыстыру · H — үйге · M — дыбыс · Q — викторина · +/− — уақыт · R — қашықтық · L — сызықтар</div>
 
   <script>
     const TAU = Math.PI * 2;
@@ -822,6 +820,7 @@
     }
 
     function visit(body, auto) {
+      if (surf.on) return;
       if (!auto && tour.on) stopTour(false);
       openInfo(body);
       if (body.noFly) return;
@@ -849,6 +848,7 @@
     }
 
     function goHome() {
+      if (surf.on) { leaveSurface(); return; }
       closeInfo();
       flyTo(0, 0, 0);
     }
@@ -919,10 +919,16 @@
         ctx.fillText(line, 50, y);
         y += 46;
       });
-      b.buttons = body.noFly ? [{ x: 50, y: 1040, w: 924, h: 100, text: 'Жабу', size: 40, fn: closeInfo }] : [
-        { x: 50, y: 1040, w: 560, h: 100, text: body.sky ? 'Қарау' : 'Осында ұшу', size: 40, fill: '#1f4a8a', stroke: '#6aa7ff', fn: () => visit(body) },
-        { x: 630, y: 1040, w: 344, h: 100, text: 'Жабу', size: 40, fn: closeInfo }
-      ];
+      const canLand = !body.sky && !body.noFly && SURF[d.n];
+      b.buttons = body.noFly ? [{ x: 50, y: 1040, w: 924, h: 100, text: 'Жабу', size: 40, fn: closeInfo }]
+        : canLand ? [
+          { x: 50, y: 1040, w: 290, h: 100, text: 'Ұшу', size: 40, fill: '#1f4a8a', stroke: '#6aa7ff', fn: () => visit(body) },
+          { x: 367, y: 1040, w: 290, h: 100, text: 'Қону', size: 40, fill: '#1f6b3a', stroke: '#5fe08a', fn: () => land(body) },
+          { x: 684, y: 1040, w: 290, h: 100, text: 'Жабу', size: 40, fn: closeInfo }
+        ] : [
+          { x: 50, y: 1040, w: 560, h: 100, text: body.sky ? 'Қарау' : 'Осында ұшу', size: 40, fill: '#1f4a8a', stroke: '#6aa7ff', fn: () => visit(body) },
+          { x: 630, y: 1040, w: 344, h: 100, text: 'Жабу', size: 40, fn: closeInfo }
+        ];
       b.buttons.forEach(btn => drawButton(ctx, btn));
       b.update();
     }
@@ -960,6 +966,7 @@
     }
 
     function startTour() {
+      if (surf.on) return;
       if (tour.on) {
         stopTour(false);
         return;
@@ -1118,6 +1125,353 @@
       b.update();
     }
 
+    /* ===================== ПОСАДКА НА ПОВЕРХНОСТЬ ===================== */
+    const SURF = {
+      'Меркурий': { c: '#a8a39a', g: 3.7, temp: '−180 … +430 °C', sky: 'қара аспан, Күн ірі', au: 0.39, seed: 3, amp: 7, craters: 26, smallCraters: true,
+        ground: [[0, 70, 66, 62], [0.5, 125, 118, 110], [1, 175, 168, 158]], rocks: 350, rock: 0x8a8178, fog: [0x000000, 350, 620], light: 1.7,
+        note: 'Атмосфера жоқ, сондықтан аспан күндіз де қара, ал дыбыс таралмайды. Күн мұнда Жердегіден екі жарым есе үлкен көрінеді.' },
+      'Шолпан': { c: '#e0b47a', g: 8.87, temp: '≈ +465 °C', sky: 'қою сарғыш түман', au: 0.72, seed: 4, amp: 10, sun: false,
+        ground: [[0, 90, 55, 25], [0.5, 150, 100, 50], [1, 205, 150, 85]], rocks: 250, rock: 0x6b4a2a,
+        dome: ['#b5762f', '#d9a05a'], fog: [0xd9a05a, 3, 130], light: 0.55,
+        note: 'Қысымы Жердегіден шамамен 90 есе жоғары, ал аспанды қою бұлт жауып тұр. Мұнда Күн көрінбейді.' },
+      'Жер': { c: '#3b7bd8', g: 9.81, temp: 'орташа +15 °C', sky: 'көк аспан, Ай көрінеді', au: 1, seed: 6, amp: 6, trees: true,
+        ground: [[0, 40, 95, 40], [0.45, 75, 135, 55], [0.75, 125, 140, 70], [1, 140, 115, 80]],
+        dome: ['#2f6fd0', '#bcdcf5'], fog: [0xbcdcf5, 120, 650], light: 1.15, moonInSky: true,
+        note: 'Үйге қош келдің! Жер — өмір бар екені белгілі жалғыз ғаламшар. Аспанда күндіз де Ай көрінуі мүмкін.' },
+      'Марс': { c: '#c4553a', g: 3.71, temp: '−125 … +20 °C', sky: 'сарғыш-қызғылт аспан', au: 1.52, seed: 8, amp: 9, craters: 14,
+        ground: [[0, 100, 45, 28], [0.5, 170, 88, 50], [1, 215, 140, 92]], rocks: 450, rock: 0x7a3b25,
+        dome: ['#b98a68', '#e3b896'], fog: [0xe3b896, 100, 650], light: 0.85,
+        note: 'Ғаламшарға қызыл түс беретін — темір оксиді. Марста күн батқанда аспан көкшіл болады.' },
+      'Ай': { c: '#dddddd', g: 1.62, temp: '−170 … +120 °C', sky: 'қара аспан, Жер көрінеді', au: 1, seed: 5, amp: 5, craters: 30, smallCraters: true,
+        ground: [[0, 80, 80, 82], [0.5, 135, 135, 136], [1, 190, 190, 190]], rocks: 350, rock: 0x8d8d8d,
+        fog: [0x000000, 350, 620], light: 1.4, earthInSky: true,
+        note: 'Ай аспаны қара, ал Жер аспанда қозғалмай тұрады. Мұнда секірсең, Жердегіден шамамен 6 есе биік секіресің.' },
+      'Юпитер': { c: '#d1a77a', g: 24.8, temp: '≈ −110 °C', sky: 'бұлт пен газ', au: 5.2, seed: 10, gas: true, rep: 30,
+        ground: [[0, 150, 105, 75], [0.5, 225, 200, 165], [1, 200, 150, 105]],
+        dome: ['#8a6a4c', '#e0c9a0'], fog: [0xe0c9a0, 40, 600], light: 0.6,
+        note: 'Юпитерде қатты бет жоқ. Бұл — бұлт қабатының үстіндегі жорамал алаң. Салмағың Жердегіден 2,5 есе артады.' },
+      'Сатурн': { c: '#e3cf94', g: 10.44, temp: '≈ −140 °C', sky: 'алтын түсті бұлттар', au: 9.58, seed: 12, gas: true, rep: 30,
+        ground: [[0, 170, 140, 95], [0.5, 235, 215, 170], [1, 210, 180, 130]],
+        dome: ['#a58b5c', '#e8d6a8'], fog: [0xe8d6a8, 40, 600], light: 0.5,
+        note: 'Сатурн судан жеңіл, қатты беті жоқ. Сондықтан біз бұлт қабатының үстінде тұрмыз.' },
+      'Уран': { c: '#8fd8d8', g: 8.87, temp: 'дейін −224 °C', sky: 'көгілдір тұман', au: 19.2, seed: 14, gas: true, rep: 30,
+        ground: [[0, 140, 205, 212], [0.5, 170, 226, 232], [1, 190, 238, 242]],
+        dome: ['#4a8f9a', '#a8e0e6'], fog: [0xa8e0e6, 40, 600], light: 0.45,
+        note: 'Уранның осі бүйірімен жатыр: полюстерінде Күн 42 жыл бойы жарқырап тұрады, содан кейін 42 жыл қараңғы болады.' },
+      'Нептун': { c: '#4a63d9', g: 11.15, temp: '≈ −214 °C', sky: 'терең көк бұлттар', au: 30.1, seed: 16, gas: true, rep: 30,
+        ground: [[0, 35, 60, 170], [0.5, 60, 100, 220], [1, 100, 155, 240]],
+        dome: ['#1c2f8a', '#5f84e0'], fog: [0x5f84e0, 40, 600], light: 0.45,
+        note: 'Нептунда жүйедегі ең қатты жел соғады — сағатына 2000 км-ге дейін.' }
+    };
+
+    const surf = { on: false, busy: false, name: '', prof: null, g: 9.81, h: null, jy: 0, vy: 0, el: null, sky: null, spin: null, save: null, disp: [] };
+    const fade = { v: 0, target: 0, mesh: null, cb: null };
+    const landHide = [];
+    let landBoard = null, sceneRef = null, TEXref = null, skyMeshRef = null;
+    const groundCache = {};
+    const JUMP_V = 3.1; // м/с — как у человека (на Земле ≈ 0,5 м)
+
+    function pnoise(x, y, Px, Py) {
+      const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+      const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      const x0 = ((xi % Px) + Px) % Px, x1 = (x0 + 1) % Px, y0 = ((yi % Py) + Py) % Py, y1 = (y0 + 1) % Py;
+      const a = hash3(x0, y0, 7), b = hash3(x1, y0, 7), c = hash3(x0, y1, 7), d = hash3(x1, y1, 7);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+    }
+    function pfbm(x, y, Px, Py, oct) {
+      let amp = 0.5, sum = 0, norm = 0, f = 1;
+      for (let i = 0; i < oct; i++) {
+        sum += amp * pnoise(x * f, y * f, Px * f, Py * f);
+        norm += amp; f *= 2; amp *= 0.5;
+      }
+      return sum / norm;
+    }
+
+    function groundTex(n, p) {
+      if (groundCache[n]) return groundCache[n];
+      const S = 384, c = makeCanvas(S, S), ctx = c.getContext('2d');
+      const img = ctx.createImageData(S, S), d = img.data;
+      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+        const u = i / S, v = j / S;
+        const t = p.gas ? pfbm(u * 2, v * 14, 2, 14, 4) * 1.3 - 0.1
+          : pfbm(u * 8, v * 8, 8, 8, 5) * 1.5 - 0.25 + (pfbm(u * 48, v * 48, 48, 48, 2) - 0.5) * 0.3;
+        const col = ramp(p.ground, t), k = (j * S + i) * 4;
+        d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      if (p.smallCraters) addCraters(c, 40, p.seed);
+      const t = mkTex(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      groundCache[n] = t;
+      return t;
+    }
+
+    function makeHeight(p) {
+      const rr = rng(p.seed * 11 + 1), cr = [];
+      for (let i = 0; i < (p.craters || 0); i++) {
+        const R = 20 + rr() * rr() * 130, a = rr() * TAU, dd = 50 + R + rr() * 480;
+        cr.push([Math.cos(a) * dd, Math.sin(a) * dd, R, R * 0.16]);
+      }
+      return (x, z) => {
+        let h = 0;
+        if (p.amp) h = (fbm(x * 0.012 + p.seed * 7, 3.3, z * 0.012 + p.seed * 7, 3) - 0.5) * 2 * p.amp * smooth(8, 50, Math.hypot(x, z));
+        for (let i = 0; i < cr.length; i++) {
+          const c = cr[i], r = Math.hypot(x - c[0], z - c[1]) / c[2];
+          if (r < 2) h += (r < 1 ? -c[3] * (1 - r * r) : 0) + c[3] * 0.35 * Math.exp(-Math.pow((r - 1) / 0.18, 2));
+        }
+        return h;
+      };
+    }
+
+    function paintFlag() {
+      const c = makeCanvas(300, 150), x = c.getContext('2d');
+      x.fillStyle = '#00afca'; x.fillRect(0, 0, 300, 150);
+      x.fillStyle = '#fec50c'; x.strokeStyle = '#fec50c';
+      x.beginPath(); x.arc(150, 58, 24, 0, TAU); x.fill();
+      for (let i = 0; i < 32; i++) {
+        const a = i / 32 * TAU;
+        x.beginPath();
+        x.moveTo(150 + Math.cos(a - 0.07) * 30, 58 + Math.sin(a - 0.07) * 30);
+        x.lineTo(150 + Math.cos(a) * 44, 58 + Math.sin(a) * 44);
+        x.lineTo(150 + Math.cos(a + 0.07) * 30, 58 + Math.sin(a + 0.07) * 30);
+        x.fill();
+      }
+      x.lineWidth = 7; x.lineCap = 'round';
+      x.beginPath(); x.ellipse(150, 104, 52, 18, 0, 0.1, Math.PI - 0.1); x.stroke(); // орёл (упрощённо)
+      x.fillRect(14, 10, 12, 130); // орнамент (упрощённо)
+      return c;
+    }
+
+    function dirv(az, e) {
+      az *= Math.PI / 180; e *= Math.PI / 180;
+      return new THREE.Vector3(Math.sin(az) * Math.cos(e), Math.sin(e), -Math.cos(az) * Math.cos(e));
+    }
+
+    function buildSurface(n, p) {
+      const g = el('a-entity', {}, sceneRef), O = g.object3D, h = surf.h;
+      const skyG = new THREE.Group();
+      O.add(skyG);
+      surf.sky = skyG;
+
+      // ---- рельеф ----
+      const SZ = 1200, SEG = 300;
+      const geo = new THREE.PlaneGeometry(SZ, SZ, SEG, SEG);
+      geo.rotateX(-Math.PI / 2);
+      const pa = geo.attributes.position, col = new Float32Array(pa.count * 3);
+      for (let i = 0; i < pa.count; i++) {
+        const x = pa.getX(i), z = pa.getZ(i);
+        pa.setY(i, h(x, z));
+        const k = 0.8 + fbm(x * 0.01 + 9, 1, z * 0.01 + 9, 3) * 0.55;
+        col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.computeVertexNormals();
+      const tex = groundTex(n, p);
+      tex.repeat.set(p.rep || 75, p.rep || 75);
+      O.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1, metalness: 0 })));
+      surf.disp = [geo];
+
+      // ---- небо ----
+      if (p.dome) {
+        const c = makeCanvas(4, 256), x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256);
+        gr.addColorStop(0, p.dome[0]); gr.addColorStop(0.5, p.dome[1]); gr.addColorStop(1, p.dome[1]);
+        x.fillStyle = gr; x.fillRect(0, 0, 4, 256);
+        const dm = new THREE.Mesh(new THREE.SphereGeometry(850, 32, 16),
+          new THREE.MeshBasicMaterial({ map: mkTex(c), side: THREE.BackSide, depthWrite: false, fog: false }));
+        dm.renderOrder = -5;
+        skyG.add(dm);
+      }
+      const sd = dirv(-35, 38), size = 50 / p.au;
+      if (p.sun !== false) {
+        const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEXref.star, color: 0xfff4d0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
+        core.position.copy(sd).multiplyScalar(700); core.scale.set(size, size, 1);
+        skyG.add(core);
+      }
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEXref.glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false, opacity: p.sun === false ? 0.35 : 1 }));
+      glow.position.copy(sd).multiplyScalar(690); glow.scale.set(size * 5, size * 5, 1);
+      skyG.add(glow);
+      el('a-entity', { light: 'type: directional; color: #fff4e0; intensity: ' + p.light,
+        position: (sd.x * 100).toFixed(1) + ' ' + (sd.y * 100).toFixed(1) + ' ' + (sd.z * 100).toFixed(1) }, g);
+
+      if (p.earthInSky) {
+        const e = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshBasicMaterial({ map: TEXref.earth, fog: false }));
+        e.scale.setScalar(34); e.position.copy(dirv(25, 42)).multiplyScalar(600);
+        skyG.add(e); surf.spin = e;
+      }
+      if (p.moonInSky) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ map: TEXref.moon, fog: false }));
+        m.scale.setScalar(24); m.position.copy(dirv(45, 30)).multiplyScalar(600);
+        skyG.add(m);
+      }
+
+      // ---- тастар / ағаштар ----
+      const rr = rng(p.seed * 5 + 2), pts = [], N = p.trees ? 160 : (p.rocks || 0);
+      for (let i = 0; i < N; i++) {
+        const a = rr() * TAU, dd = 10 + Math.sqrt(rr()) * 520, x = Math.cos(a) * dd, z = Math.sin(a) * dd;
+        pts.push([x, h(x, z), z, p.trees ? 0.8 + rr() * 0.9 : 0.25 + rr() * rr() * 1.8, rr() * TAU, rr() * 3]);
+      }
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), ps = new THREE.Vector3(), sc = new THREE.Vector3();
+      const inst = (gm, mat) => {
+        const m = new THREE.InstancedMesh(gm, mat, pts.length);
+        pts.forEach((pt, i) => {
+          q.setFromEuler(eu.set(p.trees ? 0 : pt[5], pt[4], p.trees ? 0 : pt[5] * 0.7));
+          ps.set(pt[0], pt[1] - (p.trees ? 0 : pt[3] * 0.25), pt[2]);
+          sc.set(pt[3], p.trees ? pt[3] : pt[3] * 0.65, pt[3]);
+          m4.compose(ps, q, sc);
+          m.setMatrixAt(i, m4);
+        });
+        m.frustumCulled = false;
+        O.add(m);
+      };
+      if (pts.length) {
+        if (p.trees) {
+          const tg = new THREE.CylinderGeometry(0.12, 0.18, 1.8, 6); tg.translate(0, 0.9, 0);
+          const cg = new THREE.ConeGeometry(1.1, 3.2, 7); cg.translate(0, 3.2, 0);
+          inst(tg, new THREE.MeshStandardMaterial({ color: 0x5a3d22, roughness: 1 }));
+          inst(cg, new THREE.MeshStandardMaterial({ color: 0x2f6b2f, roughness: 1 }));
+        } else {
+          inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: p.rock, roughness: 1, flatShading: true }));
+        }
+      }
+
+      // ---- Қазақстан туы ----
+      const fy = h(0, -5);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 3.2, 8), new THREE.MeshStandardMaterial({ color: 0xcccccc }));
+      pole.position.set(0, fy + 1.6, -5);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.8),
+        new THREE.MeshBasicMaterial({ map: mkTex(paintFlag()), side: THREE.DoubleSide }));
+      flag.position.set(0.83, fy + 2.75, -5);
+      O.add(pole); O.add(flag);
+      return g;
+    }
+
+    function fadeTo(cb) { fade.cb = cb; fade.target = 1; }
+
+    function land(body) {
+      const n = body.data.n, prof = SURF[n];
+      if (!prof || surf.on || surf.busy) return;
+      if (tour.on) stopTour(false);
+      surf.busy = true;
+      sound.blip();
+      fadeTo(() => { enterSurface(n, prof); surf.busy = false; });
+    }
+
+    function enterSurface(n, prof) {
+      const rig = rigEl.object3D;
+      surf.save = { x: rig.position.x, y: rig.position.y, z: rig.position.z, ry: rig.rotation.y, cam: camEl.object3D.position.clone() };
+      closeInfo();
+      quizBoard.show(false);
+      cmpBoard.show(false);
+      menuBoard.show(false);
+      tween = null;
+      rig.rotation.y -= camYaw();            // смотрим на флаг
+      camEl.object3D.position.set(0, 1.6, 0);
+      surf.on = true; surf.name = n; surf.prof = prof; surf.g = prof.g;
+      surf.h = makeHeight(prof); surf.jy = 0; surf.vy = 0; surf.spin = null;
+      landHide.forEach(e => e.setAttribute('visible', false));
+      constBodies.forEach(c => c.rootEl.setAttribute('visible', false));
+      surf.el = buildSurface(n, prof);
+      const f = prof.fog;
+      sceneRef.object3D.fog = f ? new THREE.Fog(f[0], f[1], f[2]) : null;
+      rig.position.set(0, surf.h(0, 0), 0);
+      landBoard.show(true);
+      drawLand();
+      sound.blip();
+    }
+
+    function leaveSurface() {
+      if (!surf.on || surf.busy) return;
+      surf.busy = true;
+      fadeTo(() => {
+        const rig = rigEl.object3D, s = surf.save;
+        if (surf.el && surf.el.parentNode) surf.el.parentNode.removeChild(surf.el);
+        surf.disp.forEach(o => o.dispose && o.dispose());
+        surf.disp = []; surf.el = null; surf.sky = null; surf.spin = null;
+        sceneRef.object3D.fog = null;
+        landHide.forEach(e => e.setAttribute('visible', true));
+        constBodies.forEach(c => c.rootEl.setAttribute('visible', true));
+        rig.position.set(s.x, s.y, s.z);
+        rig.rotation.y = s.ry;
+        camEl.object3D.position.copy(s.cam);
+        surf.on = false; surf.jy = 0; surf.vy = 0;
+        landBoard.show(false);
+        menuBoard.show(true);
+        drawMenu();
+        surf.busy = false;
+      });
+    }
+
+    function jump() {
+      if (surf.on && !surf.busy && surf.jy <= 0.001) {
+        surf.vy = JUMP_V;
+        sound.tone(300, 0.15, 'sine', 0.05);
+      }
+    }
+
+    function surfaceTick(dt) {
+      const ds = dt / 1000;
+      surf.vy -= surf.g * ds;
+      surf.jy += surf.vy * ds;
+      if (surf.jy < 0) { surf.jy = 0; surf.vy = 0; }
+      const rig = rigEl.object3D;
+      camEl.object3D.getWorldPosition(tmpV);
+      const r = Math.hypot(tmpV.x, tmpV.z);
+      if (r > 560) {                           // край карты
+        const k = 560 / r;
+        rig.position.x += tmpV.x * (k - 1);
+        rig.position.z += tmpV.z * (k - 1);
+        tmpV.x *= k; tmpV.z *= k;
+      }
+      rig.position.y = surf.h(tmpV.x, tmpV.z) + surf.jy;
+      if (surf.sky) surf.sky.position.set(tmpV.x, 0, tmpV.z);
+      if (surf.spin) surf.spin.rotation.y += dt * 0.00005;
+    }
+
+    function drawLand() {
+      const b = landBoard, ctx = b.ctx, W = b.cw, H = b.ch, p = surf.prof;
+      const f = v => v.toFixed(1).replace('.', ',');
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(8, 12, 30, 0.94)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.lineWidth = 10; ctx.strokeStyle = p.c;
+      ctx.strokeRect(5, 5, W - 10, H - 10);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = p.c; ctx.font = 'bold 72px Arial, sans-serif';
+      ctx.fillText(surf.name + ' беті', 50, 115);
+      ctx.fillStyle = '#9aa7c7'; ctx.font = '34px Arial, sans-serif';
+      ctx.fillText(p.gas ? 'Қатты беті жоқ: бұлт үстінде қалқимыз' : 'Сен қазір осы жерде тұрсың', 50, 165);
+      ctx.fillStyle = '#2a3354'; ctx.fillRect(50, 190, W - 100, 3);
+      const rows = [
+        ['Ауырлық күші', f(p.g) + ' м/с²'],
+        ['70 кг адам мұнда', f(70 * p.g / 9.81) + ' кг тартады'],
+        ['Секіру биіктігі', '≈ ' + f(JUMP_V * JUMP_V / (2 * p.g)) + ' м'],
+        ['Температурасы', p.temp],
+        ['Аспан', p.sky]
+      ];
+      let y = 250;
+      rows.forEach(r => {
+        ctx.textAlign = 'left'; ctx.fillStyle = '#8fa0c8'; ctx.font = '36px Arial, sans-serif';
+        ctx.fillText(r[0], 50, y);
+        let fs = 38;
+        ctx.font = 'bold ' + fs + 'px Arial, sans-serif';
+        while (ctx.measureText(r[1]).width > 520 && fs > 18) { fs -= 2; ctx.font = 'bold ' + fs + 'px Arial, sans-serif'; }
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'right';
+        ctx.fillText(r[1], W - 50, y);
+        y += 64;
+      });
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#6aa7ff'; ctx.font = '32px Arial, sans-serif';
+      ctx.fillText('Секіру: Space  ·  Quest: A / B / X / Y', 50, y + 20);
+      ctx.fillStyle = '#ffd36a'; ctx.font = 'bold 38px Arial, sans-serif';
+      ctx.fillText('Қызықты дерек:', 50, y + 95);
+      ctx.fillStyle = '#e8ecf8'; ctx.font = '36px Arial, sans-serif';
+      let yy = y + 150;
+      wrapText(ctx, p.note, W - 100).forEach(line => { ctx.fillText(line, 50, yy); yy += 46; });
+      b.buttons = [{ x: 50, y: 980, w: W - 100, h: 100, text: 'Ұшып кету', size: 42, fill: '#1f4a8a', stroke: '#6aa7ff', fn: leaveSurface }];
+      b.buttons.forEach(btn => drawButton(ctx, btn));
+      b.update();
+    }
+
     const quiz = { list: [], i: 0, score: 0, picked: -1, done: false, menu: true, theme: 0, record: false };
     const best = (() => {
       try { return JSON.parse(localStorage.getItem('ksv_best') || '{}') || {}; } catch (e) { return {}; }
@@ -1266,12 +1620,15 @@
 
     function bindInteraction(trigger, body) {
       trigger.addEventListener('mouseenter', () => {
+        if (surf.on) return;
         if (selected !== body) body.rootEl.setAttribute('scale', '1.15 1.15 1.15');
       });
       trigger.addEventListener('mouseleave', () => {
+        if (surf.on) return;
         if (selected !== body) body.rootEl.setAttribute('scale', '1 1 1');
       });
       trigger.addEventListener('click', () => {
+        if (surf.on) return;
         if (selected === body) closeInfo();
         else openInfo(body);
       });
@@ -1369,6 +1726,7 @@
           this.dir = new THREE.Vector3();
           this.right = new THREE.Vector3();
           this.up = new THREE.Vector3(0, 1, 0);
+          ['abuttondown', 'bbuttondown', 'xbuttondown', 'ybuttondown'].forEach(n => this.el.addEventListener(n, jump));
           this.el.addEventListener('thumbstickmoved', e => {
             this.x = e.detail.x;
             this.y = e.detail.y;
@@ -1401,7 +1759,7 @@
       AFRAME.registerComponent('world', {
         tick: function (time, dt) {
           dt = Math.min(dt, 80);
-          const k = state.timeScale;
+          const k = surf.on ? 0 : state.timeScale;
           state.mix += ((state.real ? 1 : 0) - state.mix) * Math.min(1, dt * 0.0035);
           orbiters.forEach(o => {
             if (!o.paused) o.pivot.rotation.y += TAU * dt / o.period * k;
@@ -1417,6 +1775,17 @@
             const bs = 1 + 0.79 * state.mix;
             beltObj.scale.set(bs, 1, bs);
           }
+          if (fade.mesh) {
+            fade.v += (fade.target - fade.v) * Math.min(1, dt * 0.01);
+            if (fade.target === 1 && fade.v > 0.96) {
+              fade.v = 1; fade.target = 0;
+              const cb = fade.cb; fade.cb = null;
+              if (cb) cb();
+            }
+            fade.mesh.material.opacity = fade.v;
+            fade.mesh.visible = fade.v > 0.01;
+          }
+          if (surf.on) surfaceTick(dt);
           stepTween(dt);
         }
       });
@@ -1521,12 +1890,14 @@
       tmpV = new THREE.Vector3();
       tmpV2 = new THREE.Vector3();
       const TEX = buildTextures();
+      TEXref = TEX;
 
       const scene = el('a-scene', {
         background: 'color: #02030a',
         cursor: 'rayOrigin: mouse',
         raycaster: 'objects: .clickable'
       });
+      sceneRef = scene;
 
       el('a-entity', { world: '' }, scene);
       el('a-entity', { light: 'type: ambient; color: #667; intensity: 0.5' }, scene);
@@ -1534,7 +1905,7 @@
       const sky = el('a-entity', {}, scene);
       const skyMesh = new THREE.Mesh(
         new THREE.SphereGeometry(900, 48, 32),
-        new THREE.MeshBasicMaterial({ map: TEX.sky, side: THREE.BackSide, depthWrite: false })
+        new THREE.MeshBasicMaterial({ map: TEX.sky, side: THREE.BackSide, depthWrite: false, fog: false })
       );
       skyMesh.renderOrder = -10;
       sky.setObject3D('mesh', skyMesh);
@@ -1546,6 +1917,13 @@
 
       rigEl = el('a-entity', { id: 'rig', position: '0 0 0' }, scene);
       camEl = el('a-camera', { position: '0 1.6 0', 'wasd-controls': 'acceleration: 30', camera: 'far: 2000; near: 0.05' }, rigEl);
+
+      const fe = el('a-entity', {}, camEl);
+      fade.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 12),
+        new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+      fade.mesh.renderOrder = 9999;
+      fade.mesh.visible = false;
+      fe.setObject3D('mesh', fade.mesh);
 
       el('a-entity', {
         'laser-controls': 'hand: left',
@@ -1562,8 +1940,10 @@
       quizBoard = new Board(rigEl, 1024, 1200, 1.4, { position: '1.45 1.55 -2.3', rotation: '0 -32 0', visible: 'false' });
       cmpBoard = new Board(rigEl, 1024, 1200, 1.4, { position: '1.45 1.55 -2.3', rotation: '0 -32 0', visible: 'false' });
       menuBoard = new Board(rigEl, 1400, 720, 1.6, { position: '0 0.95 -1.35', rotation: '-45 0 0', class: 'clickable' });
+      landBoard = new Board(rigEl, 1024, 1100, 1.4, { position: '-1.45 1.55 -2.3', rotation: '0 32 0', visible: 'false' });
 
       const system = el('a-entity', { position: '0 1.5 -11' }, scene);
+      landHide.push(t1, t2, system);
       el('a-entity', { light: 'type: point; color: #fff2d6; intensity: 1.9; distance: 0; decay: 0' }, system);
 
       const sunRoot = el('a-entity', {}, system);
@@ -1600,6 +1980,13 @@
       window.addEventListener('keydown', e => {
         if (e.repeat) return;
         const k = e.key.toLowerCase();
+        if (surf.on) {
+          if (k === ' ') { e.preventDefault(); jump(); }
+          else if (k === 'h' || k === 'escape') leaveSurface();
+          else if (k === 'm') toggleSound();
+          return;
+        }
+        if (k === 'g' && selected && !selected.sky && SURF[selected.data.n]) { land(selected); return; }
         if (k.length === 1 && k >= '0' && k <= '8') visit(bodies[+k]);
         else if (k === 'h') goHome();
         else if (k === 'm') toggleSound();
