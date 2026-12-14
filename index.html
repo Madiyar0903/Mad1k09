@@ -2322,10 +2322,10 @@
     spaceRocket.hit.classList.toggle('clickable', v);
   }
 
-  function placeBoard() {
+  function placeBoard(b) {
     const cam = camEl.object3D, yaw = cam.rotation.y;
-    board.el.object3D.position.set(cam.position.x - Math.sin(yaw) * 2, 1.55, cam.position.z - Math.cos(yaw) * 2);
-    board.el.object3D.rotation.set(0, yaw, 0);
+    b.el.object3D.position.set(cam.position.x - Math.sin(yaw) * 2, 1.55, cam.position.z - Math.cos(yaw) * 2);
+    b.el.object3D.rotation.set(0, yaw, 0);
   }
 
   let current = null;
@@ -2338,8 +2338,9 @@
     cmpBoard.show(false);
     menuBoard.show(false);
     landBoard.show(false);
+    closeMission();
     open = true;
-    placeBoard();
+    placeBoard(board);
     drawRocket();
     board.show(true);
     sound.blip();
@@ -2376,10 +2377,10 @@
     }
     ctx.fillStyle = '#ffb347';
     ctx.font = 'bold 58px Arial, sans-serif';
-    ctx.fillText('Зымыран: қайда ұшамыз?', Wd / 2, 110);
+    ctx.fillText('Қайда ұшамыз?  Үлгі: ' + got.length + '/9', Wd / 2, 110);
     TARGETS.forEach((n, i) => {
       const on = pick.name === n;
-      board.buttons.push({ x: 50 + (i % 3) * 312, y: 170 + Math.floor(i / 3) * 130, w: 300, h: 110, text: n, size: 38,
+      board.buttons.push({ x: 50 + (i % 3) * 312, y: 170 + Math.floor(i / 3) * 130, w: 300, h: 110, text: got.indexOf(n) < 0 ? n : n + ' ✓', size: 38,
         fill: on ? SURF[n].c : '#1b2547', color: on ? '#0b1026' : '#ffffff', stroke: SURF[n].c,
         fn: () => { pick.name = n; drawRocket(); sound.blip(); } });
     });
@@ -2457,11 +2458,139 @@
     }
   }
 
-  /* ---------- 6. Негізгі кодқа қосу ---------- */
+  /* ---------- 6. Миссия: әр ғаламшардан үлгі жинау ---------- */
+  // Бірінші жауап — дұрысы (экранда орындары ауысады)
+  const QUEST = {
+    'Меркурий': ['Күнге ең жақын ғаламшар қайсы?', 'Меркурий', 'Шолпан', 'Марс'],
+    'Шолпан': ['Ең ыстық ғаламшар қайсы?', 'Шолпан', 'Меркурий', 'Юпитер'],
+    'Жер': ['Жер бетінің қанша бөлігін су алып жатыр?', 'Шамамен 71%', 'Шамамен 30%', 'Шамамен 95%'],
+    'Марс': ['Марс неге қызыл болып көрінеді?', 'Темір оксидінен', 'Ыстық лавадан', 'Қызыл өсімдіктерден'],
+    'Ай': ['Ай Жерді шамамен неше күнде айналып шығады?', '27 күнде', '1 күнде', '365 күнде'],
+    'Юпитер': ['Күн жүйесіндегі ең үлкен ғаламшар қайсы?', 'Юпитер', 'Сатурн', 'Нептун'],
+    'Сатурн': ['Сатурн сақиналары неден тұрады?', 'Мұз бен тас кесектерінен', 'Тұтас металдан', 'Оттан'],
+    'Уран': ['Уранның ерекшелігі қандай?', 'Бүйірімен жатып айналады', 'Серіктері жоқ', 'Күнге ең жақын'],
+    'Нептун': ['Нептун Күнді шамамен неше жылда айналады?', '165 жылда', '12 жылда', '1 жылда']
+  };
+  const SAVE = 'kunVrSamples';
+  let got = [];
+  try { got = (JSON.parse(localStorage.getItem(SAVE)) || []).filter(n => QUEST[n]); } catch (e) { got = []; }
+  const saveGot = () => { try { localStorage.setItem(SAVE, JSON.stringify(got)); } catch (e) { /* сақталмаса да ойын жүреді */ } };
+
+  let mBoard = null, mOpen = false, sample = null;
+
+  function showSample(v) {
+    if (!sample) return;
+    sample.root.setAttribute('visible', v);
+    sample.hit.classList.toggle('clickable', v);
+  }
+
+  function placeSample(parent, name) {
+    const x = -6, z = -9;
+    const root = el('a-entity', { position: x + ' ' + surf.h(x, z).toFixed(2) + ' ' + z }, parent);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.28),
+      new THREE.MeshStandardMaterial({ color: 0x59ffd0, emissive: 0x1fbf95, roughness: 0.2, flatShading: true }));
+    gem.position.y = 1;
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 12, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x59ffd0, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.y = 6;
+    const mount = el('a-entity', {}, root);
+    const group = new THREE.Group();
+    group.add(gem, beam);
+    mount.setObject3D('mesh', group);
+    const text = el('a-entity', { position: '0 1.7 0', 'look-at': '[camera]' }, root);
+    text.setObject3D('mesh', makeLabel('Үлгіні алу', 1.4, 0.26, '#59ffd0'));
+    const hit = el('a-box', { position: '0 1 0', width: 0.9, height: 0.9, depth: 0.9, class: 'clickable',
+      material: 'opacity: 0; transparent: true; depthWrite: false' }, root);
+    sample = { root: root, hit: hit, gem: gem, x: x, z: z, name: name };
+    hit.addEventListener('click', openMission);
+    showSample(got.indexOf(name) < 0);
+  }
+
+  function openMission() {
+    if (flight || surf.busy || !surf.on || !sample || got.indexOf(sample.name) >= 0) return;
+    closeRocket();
+    landBoard.show(false);
+    mOpen = true;
+    placeBoard(mBoard);
+    const p = new THREE.Vector3();
+    camEl.object3D.getWorldPosition(p);
+    drawMission(Math.hypot(p.x - sample.x, p.z - sample.z) > 3.5 ? 'far' : 'ask');
+    mBoard.show(true);
+    sound.blip();
+  }
+
+  function closeMission() {
+    if (!mOpen) return;
+    mOpen = false;
+    mBoard.show(false);
+    if (surf.on) landBoard.show(true);
+  }
+
+  function drawMission(view) {
+    const ctx = mBoard.ctx, Wd = mBoard.cw, Hd = mBoard.ch, name = sample.name, q = QUEST[name];
+    ctx.clearRect(0, 0, Wd, Hd);
+    ctx.fillStyle = 'rgba(8, 12, 30, 0.96)';
+    ctx.fillRect(0, 0, Wd, Hd);
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#59ffd0';
+    ctx.strokeRect(5, 5, Wd - 10, Hd - 10);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#59ffd0';
+    ctx.font = 'bold 56px Arial, sans-serif';
+    ctx.fillText('Миссия: ' + name, Wd / 2, 100);
+    ctx.fillStyle = '#9aa7c7';
+    ctx.font = '36px Arial, sans-serif';
+    ctx.fillText('Жиналған үлгілер: ' + got.length + ' / 9', Wd / 2, 160);
+    const say = (text, y) => {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 44px Arial, sans-serif';
+      ctx.textAlign = 'center';
+      wrapText(ctx, text, Wd - 120).forEach((line, i) => ctx.fillText(line, Wd / 2, y + i * 58));
+    };
+    mBoard.buttons = [];
+    if (view === 'far') {
+      say('Алыс тұрсыз. Жарық сәулеге жақын барып, үлгіні қайта басыңыз.', 380);
+    } else if (view === 'done') {
+      say(got.length === 9 ? 'Құттықтаймыз! Барлық 9 үлгі жиналды. Миссия орындалды!'
+        : 'Дұрыс! Үлгі алынды. Зымыранмен келесі ғаламшарға ұшыңыз.', 380);
+    } else {
+      say(q[0], 260);
+      if (view === 'wrong') {
+        ctx.fillStyle = '#ff8080';
+        ctx.font = '36px Arial, sans-serif';
+        ctx.fillText('Қате. Тағы бір рет байқап көріңіз.', Wd / 2, 430);
+      }
+      const shift = SURF[name].seed % 3;
+      [0, 1, 2].forEach(i => {
+        const k = (i + shift) % 3;
+        mBoard.buttons.push({ x: 60, y: 470 + i * 145, w: Wd - 120, h: 120, text: q[k + 1], size: 42, fn: () => {
+          if (k !== 0) { sound.tone(180, 0.3, 'square', 0.05); drawMission('wrong'); return; }
+          got.push(name);
+          saveGot();
+          showSample(false);
+          sound.tone(880, 0.4, 'triangle', 0.12);
+          drawMission('done');
+        } });
+      });
+    }
+    if (view === 'done' && got.length === 9) {
+      mBoard.buttons.push({ x: 60, y: 760, w: Wd - 120, h: 100, text: 'Миссияны қайта бастау', size: 40,
+        fn: () => { got = []; saveGot(); showSample(true); closeMission(); } });
+    }
+    mBoard.buttons.push({ x: 262, y: 930, w: 500, h: 95, text: 'Жабу', size: 40, fn: closeMission });
+    mBoard.buttons.forEach(b => drawButton(ctx, b));
+    mBoard.update();
+  }
+
+  /* ---------- 7. Негізгі кодқа қосу ---------- */
   const _register = registerComponents;
   registerComponents = function () {
     _register();
-    AFRAME.registerComponent('rocket-flight', { tick: function (t, dt) { flightTick(dt); } });
+    AFRAME.registerComponent('rocket-flight', { tick: function (t, dt) {
+      flightTick(dt);
+      if (sample && surf.on) sample.gem.rotation.y += dt * 0.002;
+    } });
   };
 
   const _buildSurface = buildSurface;
@@ -2469,13 +2598,16 @@
     const g = _buildSurface(n, p);
     addDetails(g.object3D, p);
     surfRocket = placeRocket(g, '3.5 ' + surf.h(3.5, -4.5).toFixed(2) + ' -4.5', 2.8);
+    placeSample(g, n);
     return g;
   };
 
   const _enterSurface = enterSurface;
   enterSurface = function (n, p) {
     open = false;
+    mOpen = false;
     if (board) board.show(false);
+    if (mBoard) mBoard.show(false);
     _enterSurface(n, p);
     showSpaceRocket(false);
   };
@@ -2484,6 +2616,7 @@
   drawMenu = function () {
     _drawMenu();
     showSpaceRocket(!surf.on);
+    if (!surf.on) { sample = null; mOpen = false; if (mBoard) mBoard.show(false); }
   };
 
   const _openInfo = openInfo;
@@ -2497,8 +2630,9 @@
   init = function () {
     _init();
     el('a-entity', { 'rocket-flight': '' }, sceneRef);
-    spaceRocket = placeRocket(rigEl, '1.25 0.45 -1', 0.8);
+    spaceRocket = placeRocket(rigEl, '1.0 0.55 -1.5', 0.5);
     board = new Board(rigEl, 1024, 1200, 1.4, { position: '0 1.55 -2', visible: 'false' });
+    mBoard = new Board(rigEl, 1024, 1060, 1.4, { position: '0 1.55 -2', visible: 'false' });
     window.addEventListener('keydown', e => {
       if (!e.repeat && e.code === 'KeyZ') { if (open) closeRocket(); else openRocket(); }
     });
